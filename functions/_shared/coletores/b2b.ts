@@ -256,18 +256,45 @@ async function autenticarLeveros(
     };
   }
 
+  // 1. Abre a página inicial antes para obter PHPSESSID e cookies do WAF
+  let cookiesIniciais: Record<string, string> = {};
+  try {
+    const homeRes = await fetch(`${LEVEROS_BASE_URL}/`, {
+      method: "GET",
+      headers: {
+        ...DEFAULT_HEADERS,
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Upgrade-Insecure-Requests": "1",
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+    cookiesIniciais = extrairCookiesSetCookie(homeRes.headers);
+  } catch {
+    // Segue para tentativa de login mesmo se o warm-up oscilar
+  }
+
+  const cookieInicialHeader = montarCookieHeader(cookiesIniciais);
+  const loginHeaders: Record<string, string> = {
+    ...DEFAULT_HEADERS,
+    Accept: "application/json, text/plain, */*",
+    "Content-Type": "application/json",
+    "app-token": "wapstore",
+    "X-Requested-With": "XMLHttpRequest",
+    Origin: LEVEROS_BASE_URL,
+    Referer: `${LEVEROS_BASE_URL}/`,
+  };
+
+  if (cookieInicialHeader) {
+    loginHeaders["Cookie"] = cookieInicialHeader;
+  }
+
+  // 2. Envia credenciais usando a sessão inicial
   let res: Response;
   try {
     res = await fetch(`${LEVEROS_BASE_URL}/api/v2/front/checkout/login`, {
       method: "POST",
-      headers: {
-        ...DEFAULT_HEADERS,
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "app-token": "wapstore",
-        Origin: LEVEROS_BASE_URL,
-        Referer: `${LEVEROS_BASE_URL}/`,
-      },
+      headers: loginHeaders,
       body: JSON.stringify({ email, senha }),
       signal: AbortSignal.timeout(10000),
     });
@@ -287,19 +314,22 @@ async function autenticarLeveros(
   }
 
   if (!res.ok) {
-    const detalheApi =
-      data?.mensagem ||
-      data?.message ||
-      data?.erro ||
-      data?.error ||
-      rawText.slice(0, 120).replace(/\s+/g, " ");
+    const ehHtml = rawText.trim().startsWith("<");
+    const detalheApi = ehHtml
+      ? "Bloqueado pelo firewall (WAF) da Leveros"
+      : data?.mensagem ||
+        data?.message ||
+        data?.erro ||
+        data?.error ||
+        rawText.slice(0, 100).replace(/\s+/g, " ");
     return {
       sessao: null,
       motivoFalha: `Login Leveros HTTP ${res.status}${detalheApi ? `: ${detalheApi}` : ""}`,
     };
   }
 
-  const cookiesJson = extrairCookiesSetCookie(res.headers);
+  const cookiesLogin = extrairCookiesSetCookie(res.headers);
+  const cookiesJson = { ...cookiesIniciais, ...cookiesLogin };
   const { token, headerName } = extrairTokenUappi(res.headers, data);
   const headersJson: Record<string, string> = {};
 
@@ -307,9 +337,14 @@ async function autenticarLeveros(
     headersJson[headerName] = token;
   }
 
-  if (Object.keys(cookiesJson).length === 0 && Object.keys(headersJson).length === 0) {
+  if (
+    Object.keys(cookiesJson).length === 0 &&
+    Object.keys(headersJson).length === 0
+  ) {
     const chavesBody =
-      data && typeof data === "object" ? Object.keys(data).join(",") : "sem-json";
+      data && typeof data === "object"
+        ? Object.keys(data).join(",")
+        : "sem-json";
     return {
       sessao: null,
       motivoFalha: `Login Leveros HTTP 200 sem cookie/token (chaves: ${chavesBody})`,
@@ -434,7 +469,8 @@ async function coletarLeverosB2B(
       if (!auth.sessao) {
         return resultadoErro(
           canal,
-          auth.motivoFalha || `Busca Leveros HTTP ${res.status} (sessão expirada)`
+          auth.motivoFalha ||
+            `Busca Leveros HTTP ${res.status} (sessão expirada)`
         );
       }
       res = await requisitarBuscaLeveros(baseUrl, ean, auth.sessao);
