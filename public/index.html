@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WEBPRICE // CLIMA RIO INTELLIGENCE</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-tag">CLIMA RIO</span>
+      <h1>WEBPRICE // MONITORAMENTO COMPETITIVO</h1>
+    </div>
+    <div class="topbar-actions">
+      <div class="field-inline">
+        <label for="input-cep">CEP SIMULAÇÃO</label>
+        <input type="text" id="input-cep" value="21020-125" maxlength="9" />
+      </div>
+      <button id="btn-reprocessar-tudo" class="btn btn-secondary">ATUALIZAR TODOS</button>
+      <button id="btn-abrir-lote" class="btn btn-secondary">IMPORTAR LOTE EAN</button>
+      <button id="btn-abrir-b2b" class="btn btn-secondary">SESSÕES B2B</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Barra de Consulta Rápida por EAN -->
+    <section class="search-panel">
+      <form id="form-buscar-ean" class="search-form">
+        <div class="input-group grow-2">
+          <label for="input-ean">CÓDIGO EAN / GTIN *</label>
+          <input type="text" id="input-ean" placeholder="Ex: 7893299912345" required />
+        </div>
+        <div class="input-group">
+          <label for="input-sku">SKU CLIMA RIO (OPCIONAL)</label>
+          <input type="text" id="input-sku" placeholder="Ex: AR001234" />
+        </div>
+        <div class="input-group grow-2">
+          <label for="input-desc">DESCRIÇÃO INTERNA (OPCIONAL)</label>
+          <input type="text" id="input-desc" placeholder="Preenchido automático via VTEX se vazio" />
+        </div>
+        <button type="submit" id="btn-consultar" class="btn btn-primary">
+          CONSULTAR &amp; GRAVAR
+        </button>
+      </form>
+      <div id="status-bar" class="status-bar">Sistema pronto. Aguardando consulta.</div>
+    </section>
+
+    <!-- Indicadores Resumidos -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">SKUs MONITORADOS</span>
+        <strong id="kpi-total" class="kpi-value">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">CLIMA RIO LÍDER (MENOR PREÇO)</span>
+        <strong id="kpi-ganhando" class="kpi-value text-green">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">ACIMA DA CONCORRÊNCIA</span>
+        <strong id="kpi-perdendo" class="kpi-value text-red">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">RUPTURA EM CONCORRENTES</span>
+        <strong id="kpi-ruptura" class="kpi-value text-amber">0</strong>
+      </div>
+    </section>
+
+    <!-- Filtros da Matriz -->
+    <section class="toolbar">
+      <input
+        type="text"
+        id="filtro-texto"
+        class="filter-input"
+        placeholder="Filtrar por EAN, SKU, descrição ou marca..."
+      />
+      <div class="filter-tabs">
+        <button class="tab-btn active" data-filter="todos">TODOS</button>
+        <button class="tab-btn" data-filter="perdendo">PERDENDO PREÇO</button>
+        <button class="tab-btn" data-filter="ganhando">GANHANDO</button>
+        <button class="tab-btn" data-filter="ruptura">CONCORRENTE SEM ESTOQUE</button>
+      </div>
+    </section>
+
+    <!-- Tabela Matriz Comparativa -->
+    <section class="table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>EAN</th>
+            <th>PRODUTO / MARCA</th>
+            <th class="num">CLIMA RIO (À VISTA)</th>
+            <th class="num">MELHOR CONCORRENTE</th>
+            <th class="num">GAP R$ / %</th>
+            <th class="num">LEVEROS B2C</th>
+            <th class="num">VENDAS LEVEROS B2B</th>
+            <th class="num">CENTRAL AR B2B</th>
+            <th class="num">FRIGELAR</th>
+            <th class="num">DUFRIO</th>
+            <th>COLETA</th>
+            <th>AÇÕES</th>
+          </tr>
+        </thead>
+        <tbody id="tabela-corpo">
+          <tr>
+            <td colspan="13" class="empty-cell">Carregando catálogo...</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <!-- Modal Importação em Lote -->
+  <div id="modal-lote" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>IMPORTAR LOTE DE EANs</h2>
+        <button class="btn-close" data-close="modal-lote">X</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint">
+          Cole um EAN por linha. Opcionalmente separe por ponto e vírgula:
+          <code>EAN;SKU_CLIMARIO;DESCRICAO</code>
+        </p>
+        <textarea
+          id="textarea-lote"
+          rows="10"
+          placeholder="7893299912345;AR010203;Split Inverter 12000 BTUs&#10;7893299954321"
+        ></textarea>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-executar-lote" class="btn btn-primary">PROCESSAR LOTE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Sessões B2B -->
+  <div id="modal-b2b" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>AUTENTICAÇÃO PORTAIS B2B (COOKIES / TOKENS)</h2>
+        <button class="btn-close" data-close="modal-b2b">X</button>
+      </div>
+      <div class="modal-body">
+        <div id="lista-sessoes-b2b" class="b2b-status-list"></div>
+        <hr class="divider" />
+        <form id="form-sessao-b2b" class="stack-form">
+          <div class="input-group">
+            <label for="select-canal-b2b">PORTAL B2B</label>
+            <select id="select-canal-b2b"></select>
+          </div>
+          <div class="input-group">
+            <label for="input-cookie-b2b">HEADER COOKIE (COPIADO DO DEVTOOLS / NETWORK)</label>
+            <textarea
+              id="input-cookie-b2b"
+              rows="4"
+              placeholder="ASP.NET_SessionId=...; VtexIdclientAutCookie=..."
+            ></textarea>
+          </div>
+          <div class="input-group">
+            <label for="input-auth-b2b">BEARER TOKEN / AUTHORIZATION (SE APLICÁVEL)</label>
+            <input type="text" id="input-auth-b2b" placeholder="Bearer eyJhbGci..." />
+          </div>
+          <button type="submit" class="btn btn-primary">SALVAR SESSÃO ATIVA</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Histórico de Preços -->
+  <div id="modal-historico" class="modal hidden">
+    <div class="modal-box modal-wide">
+      <div class="modal-header">
+        <h2 id="titulo-historico">HISTÓRICO DE PREÇOS</h2>
+        <button class="btn-close" data-close="modal-historico">X</button>
+      </div>
+      <div class="modal-body">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>DATA / HORA</th>
+              <th>CANAL</th>
+              <th class="num">PREÇO À VISTA</th>
+              <th class="num">PREÇO PARCELADO</th>
+              <th>ESTOQUE</th>
+              <th>CEP</th>
+            </tr>
+          </thead>
+          <tbody id="corpo-historico"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
