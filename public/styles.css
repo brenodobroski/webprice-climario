@@ -1,18 +1,20 @@
 :root {
-  --bg-page: #09090b;
-  --bg-surface: #111114;
-  --bg-elevated: #18181c;
-  --border: #27272a;
-  --border-strong: #3f3f46;
-  --text-main: #f4f4f5;
-  --text-muted: #a1a1aa;
-  --accent: #2563eb;
-  --accent-hover: #1d4ed8;
-  --green: #10b981;
-  --green-bg: rgba(16, 185, 129, 0.12);
-  --red: #ef4444;
-  --red-bg: rgba(239, 68, 68, 0.12);
-  --amber: #f59e0b;
+  --bg-page: #f4f6f9;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --green: #059669;
+  --green-bg: #ecfdf5;
+  --red: #dc2626;
+  --red-bg: #fef2f2;
+  --amber: #d97706;
+  --radius-sm: 4px;
+  --radius-md: 6px;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", "Fira Code", Consolas, monospace;
 }
@@ -21,7 +23,6 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  border-radius: 0;
 }
 
 body {
@@ -30,6 +31,16 @@ body {
   font-family: var(--font-sans);
   font-size: 13px;
   line-height: 1.4;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
 }
 
 .topbar {
@@ -51,17 +62,19 @@ body {
 
 .brand-tag {
   background-color: var(--accent);
-  color: #fff;
+  color: #ffffff;
   font-weight: 700;
   font-size: 11px;
-  padding: 3px 8px;
+  padding: 4px 9px;
   letter-spacing: 0.06em;
+  border-radius: var(--radius-sm);
 }
 
 .brand h1 {
   font-size: 14px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: 0.03em;
 }
 
 .topbar-actions {
@@ -74,16 +87,17 @@ body {
 .field-inline {
   display: flex;
   align-items: center;
-  background: var(--bg-page);
-  border: 1px solid var(--border);
-  padding: 0 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0 10px;
 }
 
 .field-inline label {
   font-size: 10px;
   color: var(--text-muted);
   margin-right: 8px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .field-inline input {
@@ -93,6 +107,7 @@ body {
   color: var(--text-main);
   font-family: var(--font-mono);
   font-size: 12px;
+  font-weight: 600;
   padding: 7px 0;
   outline: none;
 }
@@ -105,6 +120,7 @@ body {
 .search-panel {
   background-color: var(--bg-surface);
   border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   padding: 14px;
   margin-bottom: 16px;
 }
@@ -130,7 +146,7 @@ body {
 
 .input-group label {
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-muted);
   letter-spacing: 0.04em;
 }
@@ -138,8 +154,9 @@ body {
 input[type="text"],
 select,
 textarea {
-  background-color: var(--bg-page);
-  border: 1px solid var(--border);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   color: var(--text-main);
   padding: 8px 10px;
   font-size: 13px;
@@ -158,9 +175,10 @@ textarea:focus {
   padding: 8px 14px;
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   cursor: pointer;
   border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
 }
 
@@ -171,7 +189,7 @@ textarea:focus {
 
 .btn-primary {
   background-color: var(--accent);
-  color: #fff;
+  color: #ffffff;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -179,31 +197,35 @@ textarea:focus {
 }
 
 .btn-secondary {
-  background-color: var(--bg-elevated);
+  background-color: var(--bg-surface);
   border-color: var(--border-strong);
   color: var(--text-main);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background-color: #222228;
+  background-color: var(--bg-elevated);
 }
 
 .btn-xs {
-  padding: 4px 7px;
+  padding: 4px 8px;
   font-size: 11px;
-  background: var(--bg-elevated);
+  font-weight: 600;
+  background: var(--bg-surface);
   border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   color: var(--text-main);
   cursor: pointer;
 }
 
 .btn-xs:hover {
   border-color: var(--accent);
+  color: var(--accent);
 }
 
 .btn-danger:hover {
   border-color: var(--red);
   color: var(--red);
+  background-color: var(--red-bg);
 }
 
 .status-bar {
@@ -225,13 +247,14 @@ textarea:focus {
 .kpi-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   padding: 12px 14px;
 }
 
 .kpi-label {
   display: block;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-muted);
   margin-bottom: 4px;
 }
@@ -240,6 +263,7 @@ textarea:focus {
   font-family: var(--font-mono);
   font-size: 20px;
   font-weight: 700;
+  color: var(--text-main);
 }
 
 .text-green { color: var(--green); }
@@ -261,12 +285,14 @@ textarea:focus {
 
 .filter-tabs {
   display: flex;
-  gap: 4px;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .tab-btn {
   background: var(--bg-surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
   padding: 7px 12px;
   font-size: 11px;
@@ -274,15 +300,21 @@ textarea:focus {
   cursor: pointer;
 }
 
-.tab-btn.active {
-  background: var(--bg-elevated);
-  border-color: var(--accent);
+.tab-btn:hover {
   color: var(--text-main);
+  background: var(--bg-elevated);
+}
+
+.tab-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
 }
 
 .table-wrapper {
   background-color: var(--bg-surface);
   border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   overflow-x: auto;
 }
 
@@ -301,6 +333,15 @@ textarea:focus {
   white-space: nowrap;
 }
 
+.data-table th:last-child,
+.data-table td:last-child {
+  border-right: none;
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
 .data-table th {
   background-color: var(--bg-elevated);
   font-size: 10px;
@@ -310,7 +351,7 @@ textarea:focus {
 }
 
 .data-table tbody tr:hover {
-  background-color: #16161b;
+  background-color: #f8fafc;
 }
 
 .data-table td.num,
@@ -324,7 +365,8 @@ textarea:focus {
   max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--text-main);
 }
 
 .prod-brand {
@@ -369,7 +411,7 @@ textarea:focus {
 .modal {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.78);
+  background: rgba(15, 23, 42, 0.55);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -384,11 +426,13 @@ textarea:focus {
 .modal-box {
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
   width: 100%;
   max-width: 580px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .modal-wide {
@@ -407,14 +451,22 @@ textarea:focus {
 .modal-header h2 {
   font-size: 13px;
   font-weight: 700;
+  color: var(--text-main);
 }
 
 .btn-close {
-  background: transparent;
+  background: var(--bg-surface);
   border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
   color: var(--text-main);
   padding: 2px 8px;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.btn-close:hover {
+  border-color: var(--red);
+  color: var(--red);
 }
 
 .modal-body {
@@ -424,6 +476,7 @@ textarea:focus {
 
 .modal-footer {
   padding: 12px 16px;
+  background: var(--bg-elevated);
   border-top: 1px solid var(--border);
   display: flex;
   justify-content: flex-end;
@@ -452,7 +505,8 @@ textarea:focus {
   justify-content: space-between;
   align-items: center;
   padding: 8px 10px;
-  background: var(--bg-page);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   margin-bottom: 6px;
 }
