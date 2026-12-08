@@ -1,6 +1,13 @@
 import { Env, sbFetch } from "../supabase";
 import { CanalRecord, DEFAULT_HEADERS, ResultadoColeta } from "./vtex";
 
+interface EnvCompleto extends Env {
+  LEVEROS_EMAIL?: string;
+  LEVEROS_SENHA?: string;
+  CENTRALAR_EMAIL?: string;
+  CENTRALAR_SENHA?: string;
+}
+
 interface SessaoB2BRecord {
   canal_id: number;
   cookies_json: Record<string, string> | string | null;
@@ -62,6 +69,11 @@ interface LeverosBuscaResponse {
   };
 }
 
+interface ResultadoAuth {
+  sessao: SessaoB2BRecord | null;
+  motivoFalha?: string;
+}
+
 const LEVEROS_BASE_URL = "https://www.vendas.leveros.com.br";
 
 function montarCookieHeader(
@@ -71,7 +83,10 @@ function montarCookieHeader(
   if (typeof cookiesJson === "string") return cookiesJson.trim();
 
   return Object.entries(cookiesJson)
-    .filter(([k, v]) => k && v !== undefined && v !== null && String(v).trim() !== "")
+    .filter(
+      ([k, v]) =>
+        k && v !== undefined && v !== null && String(v).trim() !== ""
+    )
     .map(([k, v]) => `${k.trim()}=${String(v).trim()}`)
     .join("; ");
 }
@@ -110,6 +125,50 @@ function extrairCookiesSetCookie(headers: Headers): Record<string, string> {
   }
 
   return cookies;
+}
+
+function extrairTokenUappi(
+  headers: Headers,
+  body: any
+): { token: string; headerName: string } {
+  const headerCandidatos = ["authorization", "token", "session", "sessao"];
+  for (const h of headerCandidatos) {
+    const val = headers.get(h);
+    if (val && val.trim()) {
+      return {
+        token: val.trim(),
+        headerName: h === "authorization" ? "Authorization" : h,
+      };
+    }
+  }
+
+  if (body && typeof body === "object") {
+    const candidatos = [
+      body.token,
+      body.sessao,
+      body.session,
+      body.access_token,
+      body.hash,
+      body.cliente?.token,
+      body.cliente?.sessao,
+      body.cliente?.hash,
+      body.dados?.token,
+      body.dados?.sessao,
+      body.conteudo?.token,
+    ];
+
+    for (const c of candidatos) {
+      if (typeof c === "string" && c.trim()) {
+        const limpo = c.trim();
+        return {
+          token: limpo.startsWith("Bearer ") ? limpo : `Bearer ${limpo}`,
+          headerName: "Authorization",
+        };
+      }
+    }
+  }
+
+  return { token: "", headerName: "" };
 }
 
 async function lerSessaoB2B(
@@ -183,66 +242,90 @@ function resultadoErro(canal: CanalRecord, erro: string): ResultadoColeta {
 // ============================================================================
 
 async function autenticarLeveros(
-  env: Env,
+  env: EnvCompleto,
   canalId: number
-): Promise<SessaoB2BRecord | null> {
-  const email = (env.LEVEROS_B2B_USER || "").trim();
-  const senha = (env.LEVEROS_B2B_PASS || "").trim();
+): Promise<ResultadoAuth> {
+  const email = (env.LEVEROS_B2B_USER || env.LEVEROS_EMAIL || "").trim();
+  const senha = (env.LEVEROS_B2B_PASS || env.LEVEROS_SENHA || "").trim();
 
   if (!email || !senha) {
-    return null;
+    return {
+      sessao: null,
+      motivoFalha:
+        "LEVEROS_B2B_USER/PASS ausentes no Cloudflare (ou salve cookie em SESSÕES B2B)",
+    };
   }
 
-  const res = await fetch(`${LEVEROS_BASE_URL}/api/v2/front/checkout/login`, {
-    method: "POST",
-    headers: {
-      ...DEFAULT_HEADERS,
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "app-token": "wapstore",
-      Origin: LEVEROS_BASE_URL,
-      Referer: `${LEVEROS_BASE_URL}/`,
-    },
-    body: JSON.stringify({ email, senha }),
-    signal: AbortSignal.timeout(10000),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${LEVEROS_BASE_URL}/api/v2/front/checkout/login`, {
+      method: "POST",
+      headers: {
+        ...DEFAULT_HEADERS,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "app-token": "wapstore",
+        Origin: LEVEROS_BASE_URL,
+        Referer: `${LEVEROS_BASE_URL}/`,
+      },
+      body: JSON.stringify({ email, senha }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (err: any) {
+    return {
+      sessao: null,
+      motivoFalha: `Falha de rede no login Leveros: ${err?.message || "timeout"}`,
+    };
+  }
+
+  const rawText = await res.text();
+  let data: any = null;
+  try {
+    data = rawText ? JSON.parse(rawText) : null;
+  } catch {
+    data = null;
+  }
+
+  if (!res.ok) {
+    const detalheApi =
+      data?.mensagem ||
+      data?.message ||
+      data?.erro ||
+      data?.error ||
+      rawText.slice(0, 120).replace(/\s+/g, " ");
+    return {
+      sessao: null,
+      motivoFalha: `Login Leveros HTTP ${res.status}${detalheApi ? `: ${detalheApi}` : ""}`,
+    };
+  }
 
   const cookiesJson = extrairCookiesSetCookie(res.headers);
+  const { token, headerName } = extrairTokenUappi(res.headers, data);
   const headersJson: Record<string, string> = {};
 
-  try {
-    const data: any = await res.json();
-    const token =
-      typeof data?.token === "string"
-        ? data.token
-        : typeof data?.sessao === "string"
-          ? data.sessao
-          : "";
-    if (token) {
-      headersJson["Authorization"] = token.startsWith("Bearer ")
-        ? token
-        : `Bearer ${token}`;
-    }
-  } catch {
-    // Algumas respostas da Uappi retornam apenas Set-Cookie
+  if (token && headerName) {
+    headersJson[headerName] = token;
   }
 
-  if (
-    !res.ok &&
-    Object.keys(cookiesJson).length === 0 &&
-    !headersJson["Authorization"]
-  ) {
-    return null;
+  if (Object.keys(cookiesJson).length === 0 && Object.keys(headersJson).length === 0) {
+    const chavesBody =
+      data && typeof data === "object" ? Object.keys(data).join(",") : "sem-json";
+    return {
+      sessao: null,
+      motivoFalha: `Login Leveros HTTP 200 sem cookie/token (chaves: ${chavesBody})`,
+    };
   }
 
   await salvarSessaoB2B(env, canalId, cookiesJson, headersJson, true);
 
   return {
-    canal_id: canalId,
-    cookies_json: cookiesJson,
-    headers_json: headersJson,
-    valido: true,
-    atualizado_em: new Date().toISOString(),
+    sessao: {
+      canal_id: canalId,
+      cookies_json: cookiesJson,
+      headers_json: headersJson,
+      valido: true,
+      atualizado_em: new Date().toISOString(),
+    },
   };
 }
 
@@ -323,7 +406,7 @@ function parseProdutoLeveros(
 }
 
 async function coletarLeverosB2B(
-  env: Env,
+  env: EnvCompleto,
   canal: CanalRecord,
   ean: string
 ): Promise<ResultadoColeta> {
@@ -333,25 +416,32 @@ async function coletarLeverosB2B(
     let sessao = await lerSessaoB2B(env, canal.id);
 
     if (!sessao || !sessao.valido) {
-      sessao = await autenticarLeveros(env, canal.id);
-      if (!sessao) {
-        return resultadoErro(canal, "Sessão B2B expirada ou não configurada");
+      const auth = await autenticarLeveros(env, canal.id);
+      if (!auth.sessao) {
+        return resultadoErro(
+          canal,
+          auth.motivoFalha || "Sessão B2B expirada ou não configurada"
+        );
       }
+      sessao = auth.sessao;
     }
 
     let res = await requisitarBuscaLeveros(baseUrl, ean, sessao);
 
     if (res.status === 401 || res.status === 403) {
       await invalidarSessaoB2B(env, canal.id);
-      const renovada = await autenticarLeveros(env, canal.id);
-      if (!renovada) {
-        return resultadoErro(canal, "Sessão B2B expirada ou não configurada");
+      const auth = await autenticarLeveros(env, canal.id);
+      if (!auth.sessao) {
+        return resultadoErro(
+          canal,
+          auth.motivoFalha || `Busca Leveros HTTP ${res.status} (sessão expirada)`
+        );
       }
-      res = await requisitarBuscaLeveros(baseUrl, ean, renovada);
+      res = await requisitarBuscaLeveros(baseUrl, ean, auth.sessao);
     }
 
     if (!res.ok) {
-      return resultadoErro(canal, `HTTP ${res.status} na Leveros Integra`);
+      return resultadoErro(canal, `HTTP ${res.status} na busca Leveros Integra`);
     }
 
     const data = (await res.json()) as LeverosBuscaResponse;
@@ -363,7 +453,8 @@ async function coletarLeverosB2B(
 
     const exato =
       produtos.find(
-        (p) => String(p.sku).trim() === ean || String(p.qrcode || "").trim() === ean
+        (p) =>
+          String(p.sku).trim() === ean || String(p.qrcode || "").trim() === ean
       ) || produtos[0];
 
     return parseProdutoLeveros(canal, baseUrl, exato);
@@ -377,7 +468,7 @@ async function coletarLeverosB2B(
 // ============================================================================
 
 async function coletarCentralArB2B(
-  env: Env,
+  env: EnvCompleto,
   canal: CanalRecord,
   ean: string
 ): Promise<ResultadoColeta> {
@@ -387,8 +478,17 @@ async function coletarCentralArB2B(
 
   try {
     const sessao = await lerSessaoB2B(env, canal.id);
-    if (!sessao || !sessao.valido) {
-      return resultadoErro(canal, "Sessão B2B expirada ou não configurada");
+    if (!sessao) {
+      return resultadoErro(
+        canal,
+        "Nenhuma sessão salva em SESSÕES B2B para Central Ar"
+      );
+    }
+    if (!sessao.valido) {
+      return resultadoErro(
+        canal,
+        "Sessão Central Ar marcada como expirada — renove em SESSÕES B2B"
+      );
     }
 
     const cookieHeader = montarCookieHeader(sessao.cookies_json);
@@ -418,14 +518,16 @@ async function coletarCentralArB2B(
 
       if (res.status === 401 || res.status === 403) {
         await invalidarSessaoB2B(env, canal.id);
-        return resultadoErro(canal, "Sessão B2B expirada ou não configurada");
+        return resultadoErro(
+          canal,
+          `Central Ar HTTP ${res.status} — renove o cookie em SESSÕES B2B`
+        );
       }
 
       if (!res.ok) continue;
 
       const payload: any = await res.json();
 
-      // Formato VTEX B2B
       if (Array.isArray(payload) && payload.length > 0) {
         const prod = payload[0];
         const item =
@@ -462,7 +564,6 @@ async function coletarCentralArB2B(
         };
       }
 
-      // Formato catálogo JSON direto
       const lista = payload?.items || payload?.produtos;
       if (Array.isArray(lista) && lista.length > 0) {
         const item = lista[0];
@@ -511,11 +612,11 @@ export async function coletarCanalB2B(
   const slug = String(canal.slug || "").toLowerCase();
 
   if (slug.includes("leveros")) {
-    return coletarLeverosB2B(env, canal, ean);
+    return coletarLeverosB2B(env as EnvCompleto, canal, ean);
   }
 
   if (slug.includes("centralar") || slug.includes("central_ar")) {
-    return coletarCentralArB2B(env, canal, ean);
+    return coletarCentralArB2B(env as EnvCompleto, canal, ean);
   }
 
   return resultadoErro(
