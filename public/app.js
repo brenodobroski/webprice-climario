@@ -31,15 +31,50 @@ function formatarDataCurta(iso) {
   })} ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
+function escaparHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+async function apiRequest(url, options = {}) {
+  const res = await fetch(url, options);
+  const rawText = await res.text();
+
+  let data = null;
+  if (rawText) {
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      throw new Error(`HTTP ${res.status}: resposta inválida do servidor.`);
+    }
+  }
+
+  if (!res.ok) {
+    throw new Error(
+      data?.erro ||
+        `HTTP ${res.status} (${res.statusText || "Erro na API"}) em ${url}`
+    );
+  }
+
+  if (!data) {
+    throw new Error(`HTTP ${res.status}: o servidor retornou resposta vazia.`);
+  }
+
+  return data;
+}
+
 async function carregarCatalogo() {
   try {
-    const res = await fetch("/api/catalogo");
-    const data = await res.json();
+    const data = await apiRequest("/api/catalogo");
     if (!data.ok) throw new Error(data.erro);
 
-    estadoCatalogo.produtos = data.produtos;
-    estadoCatalogo.precos = data.precos;
-    estadoCatalogo.canais = data.canais;
+    estadoCatalogo.produtos = data.produtos || [];
+    estadoCatalogo.precos = data.precos || [];
+    estadoCatalogo.canais = data.canais || [];
 
     renderizarMatriz();
   } catch (err) {
@@ -48,7 +83,28 @@ async function carregarCatalogo() {
 }
 
 function renderizarMatriz() {
+  const theadRow = document.getElementById("tabela-cabecalho");
   const tbody = document.getElementById("tabela-corpo");
+
+  const canaisConcorrentes = estadoCatalogo.canais.filter(
+    (c) => c.slug !== "climario_b2c"
+  );
+
+  theadRow.innerHTML = `
+    <th>SKU</th>
+    <th>EAN</th>
+    <th>PRODUTO / MARCA</th>
+    <th class="num">CLIMA RIO (À VISTA)</th>
+    <th class="num">MELHOR B2B</th>
+    <th class="num">GAP R$ / %</th>
+    ${canaisConcorrentes
+      .map((c) => `<th class="num">${escaparHtml(c.nome.toUpperCase())}</th>`)
+      .join("")}
+    <th>COLETA</th>
+    <th>AÇÕES</th>
+  `;
+
+  const totalColunas = 8 + canaisConcorrentes.length;
   const precosPorEan = new Map();
 
   for (const p of estadoCatalogo.precos) {
@@ -68,19 +124,19 @@ function renderizarMatriz() {
     const clima = mapa["climario_b2c"];
     const precoClima = clima?.em_estoque ? Number(clima.preco_avista) : null;
 
-    // Encontra menor preço entre concorrentes em estoque
     let melhorConc = null;
     let temRupturaConc = false;
 
-    for (const [slug, item] of Object.entries(mapa)) {
-      if (slug === "climario_b2c") continue;
+    for (const canal of canaisConcorrentes) {
+      const item = mapa[canal.slug];
+      if (!item) continue;
       if (!item.em_estoque) {
         temRupturaConc = true;
         continue;
       }
       const val = Number(item.preco_avista);
       if (val > 0 && (!melhorConc || val < melhorConc.preco)) {
-        melhorConc = { preco: val, nome: item.canal_nome, slug };
+        melhorConc = { preco: val, nome: item.canal_nome, slug: canal.slug };
       }
     }
 
@@ -109,7 +165,6 @@ function renderizarMatriz() {
 
     if (temRupturaConc) kpiRuptura++;
 
-    // Aplicação dos filtros ativos
     const termo = estadoCatalogo.filtroTexto.toLowerCase();
     if (termo) {
       const alvo = `${prod.ean} ${prod.sku_climario || ""} ${prod.descricao} ${
@@ -122,7 +177,6 @@ function renderizarMatriz() {
     if (estadoCatalogo.filtroStatus === "ganhando" && statusRow !== "ganhando") continue;
     if (estadoCatalogo.filtroStatus === "ruptura" && !temRupturaConc) continue;
 
-    // Última coleta registrada
     const datas = Object.values(mapa)
       .map((m) => m.coletado_em)
       .filter(Boolean)
@@ -134,43 +188,43 @@ function renderizarMatriz() {
       if (!reg) return `<td class="num">—</td>`;
       const texto = formatarPreco(reg.preco_avista);
       const cls = !reg.em_estoque ? "num cell-ruptura" : "num";
-      const titulo = !reg.em_estoque ? "Sem estoque" : reg.canal_nome;
+      const titulo = escaparHtml(!reg.em_estoque ? "Sem estoque" : reg.canal_nome);
       if (reg.url_produto) {
-        return `<td class="${cls}" title="${titulo}"><a class="price-link" href="${reg.url_produto}" target="_blank" rel="noopener">${texto}</a></td>`;
+        return `<td class="${cls}" title="${titulo}"><a class="price-link" href="${escaparHtml(
+          reg.url_produto
+        )}" target="_blank" rel="noopener">${texto}</a></td>`;
       }
       return `<td class="${cls}" title="${titulo}">${texto}</td>`;
     };
 
+    const descEscapada = escaparHtml(prod.descricao);
+    const eanEscapado = escaparHtml(prod.ean);
+
     linhas.push(`
       <tr>
-        <td><code>${prod.sku_climario || "—"}</code></td>
-        <td><code>${prod.ean}</code></td>
+        <td><code>${escaparHtml(prod.sku_climario || "—")}</code></td>
+        <td><code>${eanEscapado}</code></td>
         <td>
-          <div class="prod-desc" title="${prod.descricao}">${prod.descricao}</div>
-          <span class="prod-brand">${prod.marca || "Marca N/I"}</span>
+          <div class="prod-desc" title="${descEscapada}">${descEscapada}</div>
+          <span class="prod-brand">${escaparHtml(prod.marca || "Marca N/I")}</span>
         </td>
         ${renderCelulaCanal("climario_b2c")}
         <td class="num">
           ${
             melhorConc
-              ? `<strong>${formatarPreco(melhorConc.preco)}</strong><span class="prod-brand">${melhorConc.nome}</span>`
+              ? `<strong>${formatarPreco(melhorConc.preco)}</strong><span class="prod-brand">${escaparHtml(
+                  melhorConc.nome
+                )}</span>`
               : "—"
           }
         </td>
         <td class="num ${gapClass}">${gapHtml}</td>
-        ${renderCelulaCanal("leveros_b2c")}
-        ${renderCelulaCanal("leveros_b2b")}
-        ${renderCelulaCanal("centralar_b2b")}
-        ${renderCelulaCanal("frigelar_b2c")}
-        ${renderCelulaCanal("dufrio_b2c")}
+        ${canaisConcorrentes.map((c) => renderCelulaCanal(c.slug)).join("")}
         <td>${formatarDataCurta(datas[0])}</td>
         <td>
-          <button class="btn-xs" onclick="recoletarEan('${prod.ean}')">ATUALIZAR</button>
-          <button class="btn-xs" onclick="abrirHistorico('${prod.ean}', '${prod.descricao.replace(
-      /'/g,
-      ""
-    )}')">HIST.</button>
-          <button class="btn-xs btn-danger" onclick="removerEan('${prod.ean}')">X</button>
+          <button class="btn-xs" onclick="recoletarEan('${eanEscapado}')">ATUALIZAR</button>
+          <button class="btn-xs" data-ean="${eanEscapado}" data-desc="${descEscapada}" onclick="abrirHistoricoBtn(this)">HIST.</button>
+          <button class="btn-xs btn-danger" onclick="removerEan('${eanEscapado}')">X</button>
         </td>
       </tr>
     `);
@@ -184,25 +238,32 @@ function renderizarMatriz() {
   tbody.innerHTML =
     linhas.length > 0
       ? linhas.join("")
-      : `<tr><td colspan="13" class="empty-cell">Nenhum produto encontrado para o filtro selecionado.</td></tr>`;
+      : `<tr><td colspan="${totalColunas}" class="empty-cell">Nenhum produto encontrado para o filtro selecionado.</td></tr>`;
 }
 
 async function consultarEan(payload) {
   const cep = document.getElementById("input-cep").value;
   setStatus(`Consultando canais em paralelo para EAN ${payload.ean} (CEP ${cep})...`);
 
-  const res = await fetch("/api/buscar-ean", {
+  const data = await apiRequest("/api/buscar-ean", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...payload, cep }),
   });
 
-  const data = await res.json();
   if (!data.ok) throw new Error(data.erro);
+
+  const resumoCanais = data.resultados
+    .map((r) =>
+      r.preco_avista !== null
+        ? `${r.canal_slug}: ${BRL.format(r.preco_avista)}`
+        : `${r.canal_slug}: [${r.erro || "sem preço"}]`
+    )
+    .join(" | ");
 
   const validos = data.resultados.filter((r) => r.preco_avista !== null).length;
   setStatus(
-    `EAN ${payload.ean} atualizado: ${validos} de ${data.resultados.length} canais retornaram preço.`
+    `EAN ${payload.ean} (${validos}/${data.resultados.length}): ${resumoCanais}`
   );
   return data;
 }
@@ -240,14 +301,21 @@ window.recoletarEan = async (ean) => {
 window.removerEan = async (ean) => {
   if (!confirm(`Remover o EAN ${ean} e todo o seu histórico?`)) return;
   try {
-    const res = await fetch(`/api/catalogo?ean=${ean}`, { method: "DELETE" });
-    const data = await res.json();
+    const data = await apiRequest(`/api/catalogo?ean=${encodeURIComponent(ean)}`, {
+      method: "DELETE",
+    });
     if (!data.ok) throw new Error(data.erro);
     setStatus(`EAN ${ean} removido.`);
     await carregarCatalogo();
   } catch (err) {
     setStatus(`Erro ao remover: ${err.message}`);
   }
+};
+
+window.abrirHistoricoBtn = (btn) => {
+  const ean = btn.getAttribute("data-ean");
+  const descricao = btn.getAttribute("data-desc") || "";
+  window.abrirHistorico(ean, descricao);
 };
 
 window.abrirHistorico = async (ean, descricao) => {
@@ -257,8 +325,7 @@ window.abrirHistorico = async (ean, descricao) => {
   document.getElementById("modal-historico").classList.remove("hidden");
 
   try {
-    const res = await fetch(`/api/historico?ean=${ean}`);
-    const data = await res.json();
+    const data = await apiRequest(`/api/historico?ean=${encodeURIComponent(ean)}`);
     if (!data.ok) throw new Error(data.erro);
 
     corpo.innerHTML =
@@ -268,17 +335,17 @@ window.abrirHistorico = async (ean, descricao) => {
               (h) => `
           <tr>
             <td>${formatarDataCurta(h.coletado_em)}</td>
-            <td>${h.canal_nome}</td>
+            <td>${escaparHtml(h.canal_nome)}</td>
             <td class="num">${formatarPreco(h.preco_avista)}</td>
             <td class="num">${formatarPreco(h.preco_parcelado)}</td>
             <td>${h.em_estoque ? "Disponível" : "Ruptura"}</td>
-            <td>${h.cep_referencia || "—"}</td>
+            <td>${escaparHtml(h.cep_referencia || "—")}</td>
           </tr>`
             )
             .join("")
         : `<tr><td colspan="6" class="empty-cell">Sem histórico gravado.</td></tr>`;
   } catch (err) {
-    corpo.innerHTML = `<tr><td colspan="6" class="empty-cell">${err.message}</td></tr>`;
+    corpo.innerHTML = `<tr><td colspan="6" class="empty-cell">${escaparHtml(err.message)}</td></tr>`;
   }
 };
 
@@ -341,31 +408,34 @@ document.getElementById("btn-executar-lote").addEventListener("click", async () 
 // Gestão de Sessões B2B
 document.getElementById("btn-abrir-b2b").addEventListener("click", async () => {
   document.getElementById("modal-b2b").classList.remove("hidden");
-  const res = await fetch("/api/sessao-b2b");
-  const data = await res.json();
-  if (!data.ok) return;
+  try {
+    const data = await apiRequest("/api/sessao-b2b");
+    if (!data.ok) throw new Error(data.erro);
 
-  const lista = document.getElementById("lista-sessoes-b2b");
-  const select = document.getElementById("select-canal-b2b");
+    const lista = document.getElementById("lista-sessoes-b2b");
+    const select = document.getElementById("select-canal-b2b");
 
-  lista.innerHTML = data.canais
-    .map(
-      (c) => `
-    <div class="b2b-item">
-      <div>
-        <strong>${c.nome}</strong>
-        <span class="prod-brand">Última atualização: ${formatarDataCurta(c.atualizado_em)}</span>
-      </div>
-      <span class="${c.valido ? "text-green" : "text-red"}">
-        ${c.valido ? "SESSÃO ATIVA" : "EXPIRADA / PENDENTE"}
-      </span>
-    </div>`
-    )
-    .join("");
+    lista.innerHTML = data.canais
+      .map(
+        (c) => `
+      <div class="b2b-item">
+        <div>
+          <strong>${escaparHtml(c.nome)}</strong>
+          <span class="prod-brand">Última atualização: ${formatarDataCurta(c.atualizado_em)}</span>
+        </div>
+        <span class="${c.valido ? "text-green" : "text-red"}">
+          ${c.valido ? "SESSÃO ATIVA" : "EXPIRADA / PENDENTE"}
+        </span>
+      </div>`
+      )
+      .join("");
 
-  select.innerHTML = data.canais
-    .map((c) => `<option value="${c.id}">${c.nome}</option>`)
-    .join("");
+    select.innerHTML = data.canais
+      .map((c) => `<option value="${c.id}">${escaparHtml(c.nome)}</option>`)
+      .join("");
+  } catch (err) {
+    setStatus(`Erro ao carregar sessões B2B: ${err.message}`);
+  }
 });
 
 document.getElementById("form-sessao-b2b").addEventListener("submit", async (e) => {
@@ -374,20 +444,21 @@ document.getElementById("form-sessao-b2b").addEventListener("submit", async (e) 
   const cookie_raw = document.getElementById("input-cookie-b2b").value;
   const authorization = document.getElementById("input-auth-b2b").value;
 
-  const res = await fetch("/api/sessao-b2b", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ canal_id, cookie_raw, authorization }),
-  });
+  try {
+    const data = await apiRequest("/api/sessao-b2b", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ canal_id, cookie_raw, authorization }),
+    });
 
-  const data = await res.json();
-  if (data.ok) {
+    if (!data.ok) throw new Error(data.erro);
+
     document.getElementById("input-cookie-b2b").value = "";
     document.getElementById("input-auth-b2b").value = "";
     document.getElementById("modal-b2b").classList.add("hidden");
     setStatus("Sessão B2B atualizada no Supabase.");
-  } else {
-    alert(data.erro);
+  } catch (err) {
+    alert(err.message);
   }
 });
 

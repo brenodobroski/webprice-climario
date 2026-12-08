@@ -10,7 +10,7 @@
   <header class="topbar">
     <div class="brand">
       <span class="brand-tag">CLIMA RIO</span>
-      <h1>WEBPRICE // MONITORAMENTO COMPETITIVO</h1>
+      <h1>WEBPRICE // MONITORAMENTO COMPETITIVO B2B</h1>
     </div>
     <div class="topbar-actions">
       <div class="field-inline">
@@ -29,7 +29,7 @@
       <form id="form-buscar-ean" class="search-form">
         <div class="input-group grow-2">
           <label for="input-ean">CÓDIGO EAN / GTIN *</label>
-          <input type="text" id="input-ean" placeholder="Ex: 7893299912345" required />
+          <input type="text" id="input-ean" placeholder="Ex: 7898303864589" required />
         </div>
         <div class="input-group">
           <label for="input-sku">SKU CLIMA RIO (OPCIONAL)</label>
@@ -57,7 +57,7 @@
         <strong id="kpi-ganhando" class="kpi-value text-green">0</strong>
       </div>
       <div class="kpi-card">
-        <span class="kpi-label">ACIMA DA CONCORRÊNCIA</span>
+        <span class="kpi-label">ACIMA DOS PORTAIS B2B</span>
         <strong id="kpi-perdendo" class="kpi-value text-red">0</strong>
       </div>
       <div class="kpi-card">
@@ -82,29 +82,24 @@
       </div>
     </section>
 
-    <!-- Tabela Matriz Comparativa -->
+    <!-- Tabela Matriz Comparativa (Colunas dinâmicas conforme canais ativos no banco) -->
     <section class="table-wrapper">
       <table class="data-table">
         <thead>
-          <tr>
+          <tr id="tabela-cabecalho">
             <th>SKU</th>
             <th>EAN</th>
             <th>PRODUTO / MARCA</th>
             <th class="num">CLIMA RIO (À VISTA)</th>
-            <th class="num">MELHOR CONCORRENTE</th>
+            <th class="num">MELHOR B2B</th>
             <th class="num">GAP R$ / %</th>
-            <th class="num">LEVEROS B2C</th>
-            <th class="num">VENDAS LEVEROS B2B</th>
-            <th class="num">CENTRAL AR B2B</th>
-            <th class="num">FRIGELAR</th>
-            <th class="num">DUFRIO</th>
             <th>COLETA</th>
             <th>AÇÕES</th>
           </tr>
         </thead>
         <tbody id="tabela-corpo">
           <tr>
-            <td colspan="13" class="empty-cell">Carregando catálogo...</td>
+            <td colspan="8" class="empty-cell">Carregando catálogo...</td>
           </tr>
         </tbody>
       </table>
@@ -126,7 +121,7 @@
         <textarea
           id="textarea-lote"
           rows="10"
-          placeholder="7893299912345;AR010203;Split Inverter 12000 BTUs&#10;7893299954321"
+          placeholder="7898303864589;AR010203;Split Inverter 12000 BTUs&#10;7898303864572"
         ></textarea>
       </div>
       <div class="modal-footer">

@@ -14,7 +14,7 @@ export interface ResultadoColeta {
   erro?: string;
 }
 
-interface CanalRecord {
+export interface CanalRecord {
   id: number;
   slug: string;
   nome: string;
@@ -27,12 +27,34 @@ interface MapeamentoCache {
   url_produto: string | null;
 }
 
-const DEFAULT_HEADERS = {
+export const DEFAULT_HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
   Accept: "application/json, text/plain, */*",
   "Accept-Language": "pt-BR,pt;q=0.9",
 };
+
+async function buscarProdutoVtex(baseUrl: string, ean: string): Promise<any | null> {
+  const urls = [
+    `${baseUrl}/api/catalog_system/pub/products/search?fq=alternateIds_Ean:${encodeURIComponent(ean)}`,
+    `${baseUrl}/api/catalog_system/pub/products/search?ft=${encodeURIComponent(ean)}`,
+  ];
+
+  for (const url of urls) {
+    const res = await fetch(url, {
+      headers: DEFAULT_HEADERS,
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!res.ok) continue;
+    const products: any[] = await res.json();
+    if (Array.isArray(products) && products.length > 0) {
+      return products[0];
+    }
+  }
+
+  return null;
+}
 
 export async function coletarCanalVtex(
   canal: CanalRecord,
@@ -52,58 +74,45 @@ export async function coletarCanalVtex(
     let estoqueCatalogo = false;
     let produtoInfo: ResultadoColeta["produto_info"] | undefined;
 
-    // 1. Consulta Catalog API pelo EAN para obter SKU VTEX, preços base e metadados
-    const searchUrl = `${baseUrl}/api/catalog_system/pub/products/search?fq=alternateIds_Ean:${encodeURIComponent(
-      ean
-    )}`;
+    const prod = await buscarProdutoVtex(baseUrl, ean);
 
-    const searchRes = await fetch(searchUrl, {
-      headers: DEFAULT_HEADERS,
-      signal: AbortSignal.timeout(8000),
-    });
+    if (prod) {
+      const matchedItem =
+        prod.items?.find((it: any) => String(it.ean).trim() === ean) ||
+        prod.items?.[0];
 
-    if (searchRes.ok) {
-      const products: any[] = await searchRes.json();
-      if (Array.isArray(products) && products.length > 0) {
-        const prod = products[0];
-        const matchedItem =
-          prod.items?.find((it: any) => String(it.ean).trim() === ean) ||
-          prod.items?.[0];
+      if (matchedItem) {
+        skuId = String(matchedItem.itemId);
+        urlProduto = prod.link
+          ? prod.link.startsWith("http")
+            ? prod.link
+            : `${baseUrl}${prod.link}`
+          : null;
 
-        if (matchedItem) {
-          skuId = String(matchedItem.itemId);
-          urlProduto = prod.link
-            ? prod.link.startsWith("http")
-              ? prod.link
-              : `${baseUrl}${prod.link}`
-            : null;
+        const seller =
+          matchedItem.sellers?.find((s: any) => s.sellerDefault) ||
+          matchedItem.sellers?.[0];
 
-          const seller =
-            matchedItem.sellers?.find((s: any) => s.sellerDefault) ||
-            matchedItem.sellers?.[0];
+        if (seller) {
+          sellerId = String(seller.sellerId || "1");
+          const offer = seller.commertialOffer || {};
+          estoqueCatalogo = Number(offer.AvailableQuantity || 0) > 0;
 
-          if (seller) {
-            sellerId = String(seller.sellerId || "1");
-            const offer = seller.commertialOffer || {};
-            const availQty = Number(offer.AvailableQuantity || 0);
-            estoqueCatalogo = availQty > 0;
-
-            const spot = Number(offer.spotPrice || 0);
-            const price = Number(offer.Price || 0);
-            precoCatalogoParcelado = price > 0 ? price : null;
-            precoCatalogoAvista = spot > 0 ? spot : precoCatalogoParcelado;
-          }
-
-          const categorias = Array.isArray(prod.categories)
-            ? prod.categories[0]?.split("/").filter(Boolean)
-            : [];
-
-          produtoInfo = {
-            descricao: String(prod.productName || matchedItem.nameComplete || "").trim(),
-            marca: String(prod.brand || "").trim(),
-            categoria: categorias[categorias.length - 1] || "",
-          };
+          const spot = Number(offer.spotPrice || 0);
+          const price = Number(offer.Price || 0);
+          precoCatalogoParcelado = price > 0 ? price : null;
+          precoCatalogoAvista = spot > 0 ? spot : precoCatalogoParcelado;
         }
+
+        const categorias = Array.isArray(prod.categories)
+          ? prod.categories[0]?.split("/").filter(Boolean)
+          : [];
+
+        produtoInfo = {
+          descricao: String(prod.productName || matchedItem.nameComplete || "").trim(),
+          marca: String(prod.brand || "").trim(),
+          categoria: categorias[categorias.length - 1] || "",
+        };
       }
     }
 
@@ -116,11 +125,10 @@ export async function coletarCanalVtex(
         em_estoque: false,
         id_interno_site: null,
         url_produto: null,
-        erro: "EAN não encontrado no catálogo",
+        erro: "EAN não localizado na VTEX",
       };
     }
 
-    // 2. Simulação de Checkout VTEX por CEP para confirmar disponibilidade regional e preço exato
     let precoFinalAvista = precoCatalogoAvista;
     let precoFinalParcelado = precoCatalogoParcelado;
     let emEstoqueFinal = estoqueCatalogo;
@@ -158,7 +166,6 @@ export async function coletarCanalVtex(
           }
         }
 
-        // Verifica menor valor à vista nas opções de pagamento (PIX/Boleto) da simulação
         const installments: any[] =
           simData?.paymentData?.installmentOptions || [];
         let menorValorVista = Infinity;
@@ -178,7 +185,7 @@ export async function coletarCanalVtex(
         }
       }
     } catch {
-      // Mantém os valores extraídos da Catalog API caso a simulação sofra timeout
+      // Mantém valores da Catalog API se a simulação exceder tempo limite
     }
 
     return {

@@ -17,7 +17,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       );
     }
 
-    // 1. Carrega canais ativos e cache de mapeamento do EAN
     const [canais, mapeamentos, prodExistente] = await Promise.all([
       sbFetch<any[]>(env, "canais?ativo=eq.true&order=id.asc"),
       sbFetch<any[]>(env, `mapeamento_canais?ean=eq.${ean}`),
@@ -29,7 +28,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       cacheMap.set(m.canal_id, m);
     }
 
-    // 2. Coleta todos os canais simultaneamente
     const promessas = (canais || []).map((canal) => {
       if (canal.tipo === "B2B") {
         return coletarCanalB2B(env, canal, ean, cep);
@@ -39,7 +37,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 
     const resultados: ResultadoColeta[] = await Promise.all(promessas);
 
-    // 3. Descobre metadados do produto (prioriza o que veio na requisição ou da Clima Rio)
     const infoColetada =
       resultados.find((r) => r.canal_slug === "climario_b2c")?.produto_info ||
       resultados.find((r) => r.produto_info?.descricao)?.produto_info;
@@ -69,7 +66,6 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       body: produtoPayload,
     });
 
-    // 4. Atualiza cache De-Para e insere preços no histórico
     const mapeamentosUpsert: any[] = [];
     const historicoInsert: any[] = [];
 
