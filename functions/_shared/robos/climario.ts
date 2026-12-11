@@ -1,22 +1,16 @@
-import { Env, sbFetch } from "../_shared/supabase";
-import { DEFAULT_HEADERS } from "../_shared/coletores/vtex";
+import {
+  ContextoExecucaoRobo,
+  DefinicaoRobo,
+  ItemExtraido,
+  ResultadoPaginaRobo,
+} from "./types";
 
-interface ItemExtraido {
-  sku: string;
-  ean: string;
-  descricao: string;
-  marca: string;
-  categoria: string;
-  preco_avista: number | null;
-  preco_parcelado: number | null;
-  parcelas_texto: string;
-  frete_valor: number | null;
-  frete_prazo: string;
-  frete_transportadora: string;
-  em_estoque: boolean;
-  link: string;
-  seller_id: string;
-}
+const DEFAULT_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "application/json, text/plain, */*",
+  "Accept-Language": "pt-BR,pt;q=0.9",
+};
 
 const CAMINHO_API_IS = "/api/io/_v/api/intelligent-search/product_search/";
 const POR_PAGINA = 24;
@@ -262,7 +256,7 @@ async function completarEansFaltantes(items: ItemExtraido[]): Promise<void> {
           if (m && m[1]) item.sku = String(Number(m[1]));
         }
       } catch {
-        // Ignora falha individual na página do produto
+        // Ignora falha individual
       }
     })
   );
@@ -309,7 +303,6 @@ async function simularFreteEmLote(
     if (!res.ok) return;
     const simData: any = await res.json();
 
-    // Atualiza disponibilidade e preços da simulação por itemIndex
     const simItems: any[] = Array.isArray(simData?.items) ? simData.items : [];
     for (let i = 0; i < simItems.length; i++) {
       const target = validos[i];
@@ -330,7 +323,6 @@ async function simularFreteEmLote(
       }
     }
 
-    // Extrai o menor frete de logisticsInfo por itemIndex
     const logistics: any[] = Array.isArray(simData?.logisticsInfo)
       ? simData.logisticsInfo
       : [];
@@ -358,7 +350,7 @@ async function simularFreteEmLote(
       }
     }
   } catch {
-    // Mantém os preços de catálogo se a simulação exceder tempo limite
+    // Mantém preços de catálogo se a simulação falhar
   }
 }
 
@@ -394,253 +386,159 @@ function extrairItemListHtml(html: string): any[] {
       const itens = achar(json);
       if (itens.length > 0) return itens;
     } catch {
-      // Ignora bloco JSON-LD inválido
+      // Ignora JSON-LD inválido
     }
   }
 
   return [];
 }
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
-  try {
-    const body: any = await request.json();
-    const urlRaw = String(body.url || "").trim();
-    const cep = String(body.cep || "21020125").replace(/\D/g, "").trim() || "21020125";
-    const pagina = Math.max(1, Number(body.pagina || 1));
-    const salvarCatalogo = Boolean(body.salvar_catalogo);
+async function executarPaginaClimario(
+  ctx: ContextoExecucaoRobo
+): Promise<ResultadoPaginaRobo> {
+  const urlObj = new URL(
+    ctx.url.startsWith("http") ? ctx.url : `https://${ctx.url}`
+  );
+  const cep = String(ctx.cep || "21020125").replace(/\D/g, "").trim() || "21020125";
+  const pagina = Math.max(1, Number(ctx.pagina || 1));
 
-    if (!urlRaw) {
-      return Response.json(
-        { ok: false, erro: "Cole uma URL válida para extrair os produtos." },
-        { status: 400 }
-      );
-    }
+  const base = `${urlObj.protocol}//${urlObj.host}`;
+  const segs = urlObj.pathname.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
+  const isProdutoUnico = segs[segs.length - 1] === "p";
 
-    let urlObj: URL;
-    try {
-      urlObj = new URL(urlRaw.startsWith("http") ? urlRaw : `https://${urlRaw}`);
-    } catch {
-      return Response.json(
-        { ok: false, erro: "Formato de URL inválido." },
-        { status: 400 }
-      );
-    }
+  let itemsExtraidos: ItemExtraido[] = [];
+  let totalApi: number | null = null;
+  let temMais = false;
 
-    const base = `${urlObj.protocol}//${urlObj.host}`;
-    const segs = urlObj.pathname.replace(/^\/+|\/+$/g, "").split("/").filter(Boolean);
-    const isProdutoUnico = segs[segs.length - 1] === "p";
-
-    let itemsExtraidos: ItemExtraido[] = [];
-    let totalApi: number | null = null;
-    let temMais = false;
-
-    if (isProdutoUnico) {
-      const slugProd = segs[0] || "";
-      const res = await fetch(
-        `${base}/api/catalog_system/pub/products/search/${encodeURIComponent(slugProd)}/p`,
-        { headers: DEFAULT_HEADERS, signal: AbortSignal.timeout(10000) }
-      );
-      if (res.ok) {
-        const lista: any[] = await res.json();
-        if (Array.isArray(lista) && lista.length > 0) {
-          itemsExtraidos = [converterProdutoApi(lista[0], base)];
-          totalApi = 1;
-        }
+  if (isProdutoUnico) {
+    const slugProd = segs[0] || "";
+    const res = await fetch(
+      `${base}/api/catalog_system/pub/products/search/${encodeURIComponent(slugProd)}/p`,
+      { headers: DEFAULT_HEADERS, signal: AbortSignal.timeout(10000) }
+    );
+    if (res.ok) {
+      const lista: any[] = await res.json();
+      if (Array.isArray(lista) && lista.length > 0) {
+        itemsExtraidos = [converterProdutoApi(lista[0], base)];
+        totalApi = 1;
       }
+    }
+  } else {
+    const apiParams = new URLSearchParams();
+    const mapParam = urlObj.searchParams.get("map");
+    let apiUrl = "";
+
+    if (urlObj.pathname === "/busca" && urlObj.searchParams.get("q")) {
+      apiUrl = `${base}${CAMINHO_API_IS}`;
+      apiParams.set("query", urlObj.searchParams.get("q") || "");
+    } else if (mapParam === "ft" && segs.length > 0) {
+      apiUrl = `${base}${CAMINHO_API_IS}`;
+      apiParams.set("query", decodeURIComponent(segs[0]));
     } else {
-      const apiParams = new URLSearchParams();
-      const mapParam = urlObj.searchParams.get("map");
-      let apiUrl = "";
+      const facets = montarFacets(urlObj);
+      apiUrl = `${base}${CAMINHO_API_IS}${facets}`;
+    }
 
-      if (urlObj.pathname === "/busca" && urlObj.searchParams.get("q")) {
-        apiUrl = `${base}${CAMINHO_API_IS}`;
-        apiParams.set("query", urlObj.searchParams.get("q") || "");
-      } else if (mapParam === "ft" && segs.length > 0) {
-        apiUrl = `${base}${CAMINHO_API_IS}`;
-        apiParams.set("query", decodeURIComponent(segs[0]));
-      } else {
-        const facets = montarFacets(urlObj);
-        apiUrl = `${base}${CAMINHO_API_IS}${facets}`;
+    urlObj.searchParams.forEach((v, k) => {
+      if (k === "page" || k === "map") return;
+      if (k === "order") {
+        if (ORDEM_PARA_SORT[v]) {
+          apiParams.set("sort", ORDEM_PARA_SORT[v]);
+        }
+        return;
+      }
+      apiParams.set(k, v);
+    });
+
+    apiParams.set("page", String(pagina));
+    apiParams.set("count", String(POR_PAGINA));
+
+    const resApi = await fetch(`${apiUrl}?${apiParams.toString()}`, {
+      headers: DEFAULT_HEADERS,
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (resApi.ok) {
+      const dados: any = await resApi.json();
+      const rawProducts: any[] = Array.isArray(dados?.products) ? dados.products : [];
+      totalApi =
+        typeof dados?.recordsFiltered === "number" ? dados.recordsFiltered : null;
+
+      const slugRaiz = segs[0] ? slugificar(segs[0]) : "";
+      let selecionados = rawProducts;
+
+      if (slugRaiz && mapParam !== "ft" && urlObj.pathname !== "/busca") {
+        const dentro = rawProducts.filter((p) =>
+          raizesDoProduto(p).has(slugRaiz)
+        );
+        const semInfo = rawProducts.filter(
+          (p) => !Array.isArray(p?.categories) || p.categories.length === 0
+        );
+        if (dentro.length > 0) {
+          selecionados = [...dentro, ...semInfo];
+        }
       }
 
-      urlObj.searchParams.forEach((v, k) => {
-        if (k === "page" || k === "map") return;
-        if (k === "order") {
-          if (ORDEM_PARA_SORT[v]) {
-            apiParams.set("sort", ORDEM_PARA_SORT[v]);
-          }
-          return;
-        }
-        apiParams.set(k, v);
-      });
+      itemsExtraidos = selecionados.map((p) => converterProdutoApi(p, base));
+      temMais =
+        rawProducts.length >= POR_PAGINA &&
+        (totalApi === null || pagina * POR_PAGINA < totalApi);
+    }
 
-      apiParams.set("page", String(pagina));
-      apiParams.set("count", String(POR_PAGINA));
-
-      const resApi = await fetch(`${apiUrl}?${apiParams.toString()}`, {
+    // Fallback JSON-LD do HTML
+    if (itemsExtraidos.length === 0) {
+      const pageUrl = new URL(urlObj.toString());
+      pageUrl.searchParams.set("page", String(pagina));
+      const htmlRes = await fetch(pageUrl.toString(), {
         headers: DEFAULT_HEADERS,
         signal: AbortSignal.timeout(12000),
       });
-
-      if (resApi.ok) {
-        const dados: any = await resApi.json();
-        const rawProducts: any[] = Array.isArray(dados?.products) ? dados.products : [];
-        totalApi =
-          typeof dados?.recordsFiltered === "number" ? dados.recordsFiltered : null;
-
-        const slugRaiz = segs[0] ? slugificar(segs[0]) : "";
-        let selecionados = rawProducts;
-
-        if (slugRaiz && mapParam !== "ft" && urlObj.pathname !== "/busca") {
-          const dentro = rawProducts.filter((p) =>
-            raizesDoProduto(p).has(slugRaiz)
-          );
-          const semInfo = rawProducts.filter(
-            (p) => !Array.isArray(p?.categories) || p.categories.length === 0
-          );
-          if (dentro.length > 0) {
-            selecionados = [...dentro, ...semInfo];
-          }
-        }
-
-        itemsExtraidos = selecionados.map((p) => converterProdutoApi(p, base));
-        temMais =
-          rawProducts.length >= POR_PAGINA &&
-          (totalApi === null || pagina * POR_PAGINA < totalApi);
-      }
-
-      // Fallback HTML JSON-LD (plano B do climario.py)
-      if (itemsExtraidos.length === 0) {
-        const pageUrl = new URL(urlObj.toString());
-        pageUrl.searchParams.set("page", String(pagina));
-        const htmlRes = await fetch(pageUrl.toString(), {
-          headers: DEFAULT_HEADERS,
-          signal: AbortSignal.timeout(12000),
+      if (htmlRes.ok) {
+        const html = await htmlRes.text();
+        const itemList = extrairItemListHtml(html);
+        itemsExtraidos = itemList.map((it: any) => {
+          const preco = Number(it?.offers?.lowPrice || 0) || null;
+          return {
+            sku: String(it?.sku || it?.mpn || "").trim(),
+            ean: "",
+            descricao: String(it?.name || "").trim(),
+            marca: String(
+              typeof it?.brand === "object" ? it.brand?.name || "" : it?.brand || ""
+            ).trim(),
+            categoria: "",
+            preco_avista: preco,
+            preco_parcelado: preco,
+            parcelas_texto: "",
+            frete_valor: null,
+            frete_prazo: "",
+            frete_transportadora: "",
+            em_estoque: true,
+            link: String(it?.["@id"] || "").trim(),
+            seller_id: "1",
+          };
         });
-        if (htmlRes.ok) {
-          const html = await htmlRes.text();
-          const itemList = extrairItemListHtml(html);
-          itemsExtraidos = itemList.map((it: any) => {
-            const preco = Number(it?.offers?.lowPrice || 0) || null;
-            return {
-              sku: String(it?.sku || it?.mpn || "").trim(),
-              ean: "",
-              descricao: String(it?.name || "").trim(),
-              marca: String(
-                typeof it?.brand === "object" ? it.brand?.name || "" : it?.brand || ""
-              ).trim(),
-              categoria: "",
-              preco_avista: preco,
-              preco_parcelado: preco,
-              parcelas_texto: "",
-              frete_valor: null,
-              frete_prazo: "",
-              frete_transportadora: "",
-              em_estoque: true,
-              link: String(it?.["@id"] || "").trim(),
-              seller_id: "1",
-            };
-          });
-          temMais = itemsExtraidos.length >= 12;
-        }
+        temMais = itemsExtraidos.length >= 12;
       }
     }
-
-    // Completa EANs faltantes + simula frete e disponibilidade pelo CEP
-    await Promise.all([
-      completarEansFaltantes(itemsExtraidos),
-      simularFreteEmLote(base, cep, itemsExtraidos),
-    ]);
-
-    // Grava no catálogo do WebPrice se marcado
-    let gravadosCatalogo = 0;
-    if (salvarCatalogo && itemsExtraidos.length > 0) {
-      const canais = await sbFetch<any[]>(env, "canais?ativo=eq.true&order=id.asc");
-      const hostAlvo = urlObj.host.replace(/^www\./, "").toLowerCase();
-      const canalCorrespondente = (canais || []).find((c) => {
-        try {
-          return (
-            new URL(c.url_base).host.replace(/^www\./, "").toLowerCase() ===
-            hostAlvo
-          );
-        } catch {
-          return false;
-        }
-      });
-
-      const unicosPorEan = new Map<string, ItemExtraido>();
-      for (const it of itemsExtraidos) {
-        if (/^\d{8,14}$/.test(it.ean) && !unicosPorEan.has(it.ean)) {
-          unicosPorEan.set(it.ean, it);
-        }
-      }
-
-      const listaUnicos = Array.from(unicosPorEan.values());
-      if (listaUnicos.length > 0) {
-        await sbFetch(env, "produtos?on_conflict=ean", {
-          method: "POST",
-          prefer: "resolution=merge-duplicates",
-          body: listaUnicos.map((it) => ({
-            ean: it.ean,
-            sku_climario:
-              canalCorrespondente?.slug === "climario_b2c" ? it.sku || null : null,
-            descricao: it.descricao || `Produto EAN ${it.ean}`,
-            marca: it.marca || null,
-            categoria: it.categoria || null,
-            monitorar_auto: true,
-          })),
-        });
-
-        if (canalCorrespondente) {
-          await sbFetch(env, "mapeamento_canais?on_conflict=ean,canal_id", {
-            method: "POST",
-            prefer: "resolution=merge-duplicates",
-            body: listaUnicos.map((it) => ({
-              ean: it.ean,
-              canal_id: canalCorrespondente.id,
-              id_interno_site: it.sku || null,
-              url_produto: it.link || null,
-              atualizado_em: new Date().toISOString(),
-            })),
-          });
-
-          const historicoRows = listaUnicos
-            .filter(
-              (it) => it.preco_avista !== null || it.preco_parcelado !== null
-            )
-            .map((it) => ({
-              ean: it.ean,
-              canal_id: canalCorrespondente.id,
-              preco_avista: it.preco_avista,
-              preco_parcelado: it.preco_parcelado,
-              em_estoque: it.em_estoque,
-              cep_referencia: cep,
-            }));
-
-          if (historicoRows.length > 0) {
-            await sbFetch(env, "historico_precos", {
-              method: "POST",
-              body: historicoRows,
-            });
-          }
-        }
-
-        gravadosCatalogo = listaUnicos.length;
-      }
-    }
-
-    return Response.json({
-      ok: true,
-      pagina,
-      total_api: totalApi,
-      tem_mais: temMais,
-      gravados_catalogo: gravadosCatalogo,
-      items: itemsExtraidos,
-    });
-  } catch (err: any) {
-    return Response.json(
-      { ok: false, erro: err?.message || "Erro ao extrair produtos da URL" },
-      { status: 500 }
-    );
   }
+
+  await Promise.all([
+    completarEansFaltantes(itemsExtraidos),
+    simularFreteEmLote(base, cep, itemsExtraidos),
+  ]);
+
+  return {
+    pagina,
+    total_api: totalApi,
+    tem_mais: temMais,
+    items: itemsExtraidos,
+  };
+}
+
+export const roboClimario: DefinicaoRobo = {
+  id: "climario",
+  nome: "Clima Rio (VTEX Intelligent Search)",
+  descricao:
+    "Extrai SKU, EAN, preços à vista/parcelado, disponibilidade e frete via API VTEX da Clima Rio.",
+  executarPagina: executarPaginaClimario,
 };

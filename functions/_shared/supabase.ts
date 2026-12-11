@@ -1,10 +1,6 @@
 export interface Env {
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
-  LEVEROS_B2B_USER?: string;
-  LEVEROS_B2B_PASS?: string;
-  CENTRALAR_B2B_USER?: string;
-  CENTRALAR_B2B_PASS?: string;
 }
 
 interface RequestOptions {
