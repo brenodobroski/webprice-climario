@@ -24,11 +24,11 @@ export const onRequestGet = async ({
     const todos = url.searchParams.get("todos") === "true";
 
     let query =
-      "extrator_itens?order=empresa.asc,categoria.asc,descricao.asc&limit=2000";
+      "extrator_itens?order=empresa.asc,categoria.asc,descricao.asc&limit=5000";
     if (!todos && extratorId) {
       query = `extrator_itens?extrator_id=eq.${Number(
         extratorId
-      )}&order=id.asc&limit=2000`;
+      )}&order=id.asc&limit=5000`;
     }
 
     const items = await sbFetch<any[]>(env, query);
@@ -64,7 +64,7 @@ export const onRequestPost = async ({
       );
     }
 
-    // 1. Busca os registros atuais desta categoria no banco
+    // 1 subrequest: carrega snapshot atual da categoria no banco
     const existentes =
       (await sbFetch<any[]>(
         env,
@@ -87,7 +87,7 @@ export const onRequestPost = async ({
     const agora = new Date().toISOString();
     const idsMantidos = new Set<number>();
     const novosParaInserir: any[] = [];
-    const updatesPendentes: Array<{ id: number; patch: Record<string, any> }> = [];
+    const alteradosParaAtualizar: any[] = [];
     let inalterados = 0;
 
     for (const it of items) {
@@ -122,106 +122,77 @@ export const onRequestPost = async ({
         atual = null;
       }
 
+      const payloadBase = {
+        extrator_id: extratorId,
+        empresa,
+        categoria,
+        sku,
+        ean,
+        descricao,
+        marca,
+        preco_avista: precoAvista,
+        preco_parcelado: precoParcelado,
+        parcelas_texto: parcelasTexto,
+        frete_valor: freteValor,
+        frete_prazo: fretePrazo,
+        frete_transportadora: freteTransp,
+        em_estoque: emEstoque,
+        link,
+        cep_referencia: cep,
+        atualizado_em: agora,
+      };
+
       if (!atual) {
-        novosParaInserir.push({
-          extrator_id: extratorId,
-          empresa,
-          categoria,
-          sku,
-          ean,
-          descricao,
-          marca,
-          preco_avista: precoAvista,
-          preco_parcelado: precoParcelado,
-          parcelas_texto: parcelasTexto,
-          frete_valor: freteValor,
-          frete_prazo: fretePrazo,
-          frete_transportadora: freteTransp,
-          em_estoque: emEstoque,
-          link,
-          cep_referencia: cep,
-          atualizado_em: agora,
-        });
+        novosParaInserir.push(payloadBase);
         continue;
       }
 
       idsMantidos.add(atual.id);
 
-      // Compara exatamente os campos monitorados (SKU, EAN, Produto, Preço à Vista, Preço Parcelado, Frete)
-      const mudouSku = normStr(atual.sku) !== sku;
-      const mudouEan = normStr(atual.ean) !== ean;
-      const mudouDesc = normStr(atual.descricao) !== descricao;
-      const mudouVista = toCents(atual.preco_avista) !== toCents(precoAvista);
-      const mudouParcelado =
-        toCents(atual.preco_parcelado) !== toCents(precoParcelado);
-      const mudouFrete = toCents(atual.frete_valor) !== toCents(freteValor);
+      // Só atualiza se houver diferença em SKU, EAN, Produto, Preço à Vista, Preço Parcelado ou Frete
+      const mudou =
+        normStr(atual.sku) !== sku ||
+        normStr(atual.ean) !== ean ||
+        normStr(atual.descricao) !== descricao ||
+        toCents(atual.preco_avista) !== toCents(precoAvista) ||
+        toCents(atual.preco_parcelado) !== toCents(precoParcelado) ||
+        toCents(atual.frete_valor) !== toCents(freteValor);
 
-      if (
-        !mudouSku &&
-        !mudouEan &&
-        !mudouDesc &&
-        !mudouVista &&
-        !mudouParcelado &&
-        !mudouFrete
-      ) {
+      if (!mudou) {
         inalterados++;
         continue;
       }
 
-      // Monta PATCH contendo APENAS as colunas que realmente mudaram
-      const patch: Record<string, any> = {
-        cep_referencia: cep,
-        atualizado_em: agora,
-      };
-
-      if (mudouSku) patch.sku = sku;
-      if (mudouEan) patch.ean = ean;
-      if (mudouDesc) patch.descricao = descricao;
-      if (mudouVista) patch.preco_avista = precoAvista;
-      if (mudouParcelado) {
-        patch.preco_parcelado = precoParcelado;
-        patch.parcelas_texto = parcelasTexto;
-      }
-      if (mudouFrete) {
-        patch.frete_valor = freteValor;
-        patch.frete_prazo = fretePrazo;
-        patch.frete_transportadora = freteTransp;
-      }
-      if (Boolean(atual.em_estoque) !== emEstoque) {
-        patch.em_estoque = emEstoque;
-      }
-      if (normStr(atual.marca) !== marca) {
-        patch.marca = marca;
-      }
-      if (normStr(atual.link) !== link) {
-        patch.link = link;
-      }
-
-      updatesPendentes.push({ id: atual.id, patch });
-    }
-
-    // 2. Executa PATCH apenas nos registros alterados (em lotes paralelos de 10)
-    for (let i = 0; i < updatesPendentes.length; i += 10) {
-      const lote = updatesPendentes.slice(i, i + 10);
-      await Promise.all(
-        lote.map((u) =>
-          sbFetch(env, `extrator_itens?id=eq.${u.id}`, {
-            method: "PATCH",
-            body: u.patch,
-          })
-        )
-      );
-    }
-
-    // 3. Insere novos itens em blocos de 200
-    for (let i = 0; i < novosParaInserir.length; i += 200) {
-      await sbFetch(env, "extrator_itens", {
-        method: "POST",
-        body: novosParaInserir.slice(i, i + 200),
+      alteradosParaAtualizar.push({
+        id: atual.id,
+        ...payloadBase,
       });
     }
 
-    // 4. Remove do snapshot apenas itens que saíram do site (quando a coleta foi completa)
+    // Atualiza em lote apenas os registros alterados (sem tocar nos inalterados)
+    if (alteradosParaAtualizar.length > 0) {
+      for (let i = 0; i < alteradosParaAtualizar.length; i += 150) {
+        const lote = alteradosParaAtualizar.slice(i, i + 150);
+        const idsLote = lote.map((r) => r.id).join(",");
+        await sbFetch(env, `extrator_itens?id=in.(${idsLote})`, {
+          method: "DELETE",
+        });
+        await sbFetch(env, "extrator_itens", {
+          method: "POST",
+          body: lote,
+        });
+      }
+    }
+
+    // Insere novos itens em lote
+    for (let i = 0; i < novosParaInserir.length; i += 250) {
+      await sbFetch(env, "extrator_itens", {
+        method: "POST",
+        body: novosParaInserir.slice(i, i + 250),
+      });
+    }
+
+    // Remove itens que não existem mais na loja (apenas quando a varredura foi completa)
     let removidos = 0;
     if (completo) {
       const idsParaRemover = existentes
@@ -229,8 +200,8 @@ export const onRequestPost = async ({
         .map((row) => row.id);
 
       removidos = idsParaRemover.length;
-      for (let i = 0; i < idsParaRemover.length; i += 100) {
-        const chunk = idsParaRemover.slice(i, i + 100).join(",");
+      for (let i = 0; i < idsParaRemover.length; i += 150) {
+        const chunk = idsParaRemover.slice(i, i + 150).join(",");
         await sbFetch(env, `extrator_itens?id=in.(${chunk})`, {
           method: "DELETE",
         });
@@ -252,7 +223,7 @@ export const onRequestPost = async ({
     return Response.json({
       ok: true,
       inseridos: novosParaInserir.length,
-      atualizados: updatesPendentes.length,
+      atualizados: alteradosParaAtualizar.length,
       inalterados,
       removidos,
       total_atual: totalAtual,

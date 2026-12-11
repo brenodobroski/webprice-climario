@@ -191,7 +191,9 @@ function setDropdownValue(id, value, dispararEvento = false) {
     const sel = btn.getAttribute("data-val") === inst.value;
     btn.classList.toggle("selected", sel);
     const metaEl = btn.querySelector(".ui-dd-meta");
-    const opt = inst.options.find((o) => String(o.value) === btn.getAttribute("data-val"));
+    const opt = inst.options.find(
+      (o) => String(o.value) === btn.getAttribute("data-val")
+    );
     if (metaEl && opt) {
       metaEl.innerHTML = `${opt.meta ? `<span>${escaparHtml(opt.meta)}</span>` : ""}${
         sel ? `<i class="fas fa-check"></i>` : ""
@@ -279,14 +281,21 @@ function toggleMobileSidebar(abrir) {
   ocultarTooltipSidebar();
 }
 
-document.getElementById("btn-mobile-menu").addEventListener("click", () => toggleMobileSidebar(true));
-document.getElementById("btn-fechar-mobile").addEventListener("click", () => toggleMobileSidebar(false));
-document.getElementById("sidebar-backdrop").addEventListener("click", () => toggleMobileSidebar(false));
+document
+  .getElementById("btn-mobile-menu")
+  .addEventListener("click", () => toggleMobileSidebar(true));
+document
+  .getElementById("btn-fechar-mobile")
+  .addEventListener("click", () => toggleMobileSidebar(false));
+document
+  .getElementById("sidebar-backdrop")
+  .addEventListener("click", () => toggleMobileSidebar(false));
 
 document.querySelectorAll("[data-tip]").forEach((el) => {
   el.addEventListener("mouseenter", () => {
     const sidebar = document.getElementById("sidebar");
-    if (window.innerWidth < 768 || !sidebar.classList.contains("sidebar-collapsed")) return;
+    if (window.innerWidth < 768 || !sidebar.classList.contains("sidebar-collapsed"))
+      return;
     const tip = document.getElementById("sidebar-tooltip");
     const rect = el.getBoundingClientRect();
     tip.textContent = el.getAttribute("data-tip");
@@ -300,11 +309,13 @@ document.querySelectorAll("[data-tip]").forEach((el) => {
 const METADADOS_MENUS = {
   extratores: {
     titulo: "Extratores de Catálogo",
-    subtitulo: "Escolha a empresa, selecione a categoria e clique em Play para atualizar os preços.",
+    subtitulo:
+      "Escolha a empresa, selecione a categoria e clique em Play para atualizar os preços.",
   },
   base: {
     titulo: "Base Salva no Banco",
-    subtitulo: "Dados consolidados e sincronizados automaticamente pelas execuções.",
+    subtitulo:
+      "Dados consolidados e sincronizados automaticamente pelas execuções.",
   },
   configuracoes: {
     titulo: "Configurações de Extratores",
@@ -392,7 +403,11 @@ function renderizarSeletoresExtrator() {
   const empresas = obterEmpresasUnicas();
 
   if (empresas.length === 0) {
-    setDropdownOptions("dd-empresa-ativa", [{ value: "", label: "Nenhuma empresa" }], "");
+    setDropdownOptions(
+      "dd-empresa-ativa",
+      [{ value: "", label: "Nenhuma empresa" }],
+      ""
+    );
     document.getElementById("barra-categorias").innerHTML = "";
     document.getElementById("btn-play").disabled = true;
     return;
@@ -476,7 +491,7 @@ async function selecionarExtrator(id) {
 }
 
 // ============================================================================
-// PLAY: EXTRAI E SINCRONIZA NO BANCO APENAS O QUE MUDOU
+// PLAY: EXTRAI EM LOTES (SEM ESTOURAR SUBREQUESTS) E ATUALIZA APENAS DIFERENÇAS
 // ============================================================================
 
 document.getElementById("btn-play").addEventListener("click", async () => {
@@ -498,6 +513,8 @@ document.getElementById("btn-play").addEventListener("click", async () => {
 
   const vistos = new Set();
   let pagina = 1;
+  let inicio = 0;
+  const limite = 8;
   const maxPaginas = 60;
   let coletaCompleta = false;
 
@@ -509,7 +526,9 @@ document.getElementById("btn-play").addEventListener("click", async () => {
       }
 
       setStatus(
-        `Extraindo página ${pagina} — ${estado.itensAtuais.length} itens coletados...`
+        `Extraindo página ${pagina} (lote ${inicio + 1}–${inicio + limite}) — ${
+          estado.itensAtuais.length
+        } itens coletados...`
       );
 
       const res = await apiFetch("/api/rodar-extrator", {
@@ -520,6 +539,8 @@ document.getElementById("btn-play").addEventListener("click", async () => {
           url: ext.url,
           cep,
           pagina,
+          inicio,
+          limite,
         }),
       });
 
@@ -542,15 +563,22 @@ document.getElementById("btn-play").addEventListener("click", async () => {
       );
       renderizarTabelaItens();
 
-      if (!res.tem_mais || adicionados === 0) {
+      // Continua nos próximos itens da mesma página antes de mudar de página
+      if (res.proximo_inicio !== null && res.proximo_inicio !== undefined) {
+        inicio = Number(res.proximo_inicio);
+        continue;
+      }
+
+      if (!res.tem_mais || (inicio === 0 && adicionados === 0)) {
         coletaCompleta = true;
         break;
       }
 
       pagina++;
+      inicio = 0;
     }
 
-    // Sincroniza no banco APENAS itens novos ou com valores alterados
+    // Sincroniza no banco APENAS itens novos ou com diferenças nos campos monitorados
     if (estado.itensAtuais.length > 0) {
       setStatus(
         `Comparando ${estado.itensAtuais.length} itens com o banco para atualizar apenas diferenças...`
@@ -814,11 +842,17 @@ async function carregarBaseSalva() {
     setDropdownOptions(
       "dd-banco-empresa",
       [
-        { value: "", label: "Todas as empresas", meta: String(estado.itensBanco.length) },
+        {
+          value: "",
+          label: "Todas as empresas",
+          meta: String(estado.itensBanco.length),
+        },
         ...empresas.map((emp) => ({
           value: emp,
           label: emp,
-          meta: String(estado.itensBanco.filter((x) => x.empresa === emp).length),
+          meta: String(
+            estado.itensBanco.filter((x) => x.empresa === emp).length
+          ),
         })),
       ],
       estado.filtros.bancoEmpresa
@@ -837,23 +871,30 @@ async function carregarBaseSalva() {
   }
 }
 
-function renderizarTabelaBanco() {
-  const tbody = document.getElementById("tabela-banco");
+function obterItensBancoFiltrados() {
   const busca = document.getElementById("banco-busca").value.trim().toLowerCase();
   const empFiltro = estado.filtros.bancoEmpresa;
   const marcaFiltro = estado.filtros.bancoMarca;
 
-  const filtrados = estado.itensBanco.filter((it) => {
+  return estado.itensBanco.filter((it) => {
     if (empFiltro && it.empresa !== empFiltro) return false;
     if (marcaFiltro && it.marca !== marcaFiltro) return false;
     if (busca) {
-      const alvo = `${it.sku} ${it.ean} ${it.descricao} ${it.marca} ${it.categoria}`.toLowerCase();
+      const alvo =
+        `${it.sku} ${it.ean} ${it.descricao} ${it.marca} ${it.categoria}`.toLowerCase();
       if (!alvo.includes(busca)) return false;
     }
     return true;
   });
+}
 
-  document.getElementById("banco-contador").textContent = `${filtrados.length} registros`;
+function renderizarTabelaBanco() {
+  const tbody = document.getElementById("tabela-banco");
+  const filtrados = obterItensBancoFiltrados();
+
+  document.getElementById(
+    "banco-contador"
+  ).textContent = `${filtrados.length} registros`;
   document.getElementById("btn-csv-banco").disabled = filtrados.length === 0;
 
   if (filtrados.length === 0) {
@@ -887,10 +928,13 @@ function renderizarTabelaBanco() {
 }
 
 document.getElementById("banco-busca").addEventListener("input", renderizarTabelaBanco);
-document.getElementById("btn-recarregar-banco").addEventListener("click", carregarBaseSalva);
+document
+  .getElementById("btn-recarregar-banco")
+  .addEventListener("click", carregarBaseSalva);
 document.getElementById("btn-csv-banco").addEventListener("click", () => {
+  const filtrados = obterItensBancoFiltrados();
   gerarDownloadCsv(
-    estado.itensBanco,
+    filtrados,
     `base_salva_${new Date().toISOString().slice(0, 10)}.csv`
   );
 });
@@ -947,7 +991,8 @@ function renderizarConfiguracoes() {
 
   chipsEl.querySelectorAll("[data-fill-emp]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.getElementById("ext-empresa").value = btn.getAttribute("data-fill-emp");
+      document.getElementById("ext-empresa").value =
+        btn.getAttribute("data-fill-emp");
       document.getElementById("ext-categoria").focus();
     });
   });
@@ -1027,7 +1072,9 @@ function renderizarConfiguracoes() {
 
   container.querySelectorAll("[data-cfg-edit]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const ext = estado.extratores.find((x) => x.id === Number(btn.dataset.cfgEdit));
+      const ext = estado.extratores.find(
+        (x) => x.id === Number(btn.dataset.cfgEdit)
+      );
       if (!ext) return;
       document.getElementById("form-config-titulo").textContent = "Editar Extrator";
       document.getElementById("btn-cancelar-edicao").classList.remove("hidden");
@@ -1064,7 +1111,9 @@ function renderizarConfiguracoes() {
 
 function atualizarAjudaRobo() {
   const robo = estado.robos.find((r) => r.id === estado.filtros.roboConfig);
-  document.getElementById("ext-robo-desc").textContent = robo ? robo.descricao : "";
+  document.getElementById("ext-robo-desc").textContent = robo
+    ? robo.descricao
+    : "";
 }
 
 function resetarFormularioExtrator() {
