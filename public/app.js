@@ -6,6 +6,8 @@ let estadoCatalogo = {
   filtroStatus: "todos",
 };
 
+let itensExtraidosUrl = [];
+
 const BRL = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
@@ -19,6 +21,12 @@ function setStatus(msg) {
 
 function formatarPreco(valor) {
   if (valor === null || valor === undefined || Number(valor) <= 0) return "—";
+  return BRL.format(Number(valor));
+}
+
+function formatarFrete(valor) {
+  if (valor === null || valor === undefined) return "—";
+  if (Number(valor) === 0) return "GRÁTIS";
   return BRL.format(Number(valor));
 }
 
@@ -349,7 +357,197 @@ window.abrirHistorico = async (ean, descricao) => {
   }
 };
 
-// Atualização em lote de todos os produtos cadastrados
+// ============================================================================
+// EXTRAÇÃO COMPLETA POR URL (PRODUTOS, PREÇOS, FRETE, SKU, EAN)
+// ============================================================================
+
+function renderizarTabelaUrl() {
+  const tbody = document.getElementById("corpo-url-extracao");
+  const btnCsv = document.getElementById("btn-baixar-csv-url");
+
+  btnCsv.disabled = itensExtraidosUrl.length === 0;
+
+  if (itensExtraidosUrl.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">Nenhum item extraído ainda.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = itensExtraidosUrl
+    .map((it) => {
+      const desc = escaparHtml(it.descricao);
+      const linkHtml = it.link
+        ? `<a class="price-link" href="${escaparHtml(it.link)}" target="_blank" rel="noopener">${desc}</a>`
+        : desc;
+
+      const freteCls =
+        it.frete_valor === 0 ? "num text-green" : "num";
+
+      return `
+        <tr>
+          <td><code>${escaparHtml(it.sku || "—")}</code></td>
+          <td><code>${escaparHtml(it.ean || "—")}</code></td>
+          <td><div class="prod-desc" style="max-width: 340px;" title="${desc}">${linkHtml}</div></td>
+          <td>${escaparHtml(it.marca || "—")}</td>
+          <td class="num"><strong>${formatarPreco(it.preco_avista)}</strong></td>
+          <td class="num">
+            ${formatarPreco(it.preco_parcelado)}
+            ${
+              it.parcelas_texto
+                ? `<span class="prod-brand">${escaparHtml(it.parcelas_texto)}</span>`
+                : ""
+            }
+          </td>
+          <td class="${freteCls}">
+            <strong>${formatarFrete(it.frete_valor)}</strong>
+            ${
+              it.frete_transportadora
+                ? `<span class="prod-brand">${escaparHtml(it.frete_transportadora)}</span>`
+                : ""
+            }
+          </td>
+          <td>${escaparHtml(it.frete_prazo || "—")}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+document.getElementById("btn-abrir-url").addEventListener("click", () => {
+  document.getElementById("modal-url").classList.remove("hidden");
+});
+
+document.getElementById("form-extrair-url").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const url = document.getElementById("input-url-extracao").value.trim();
+  const maxPaginas = Number(document.getElementById("select-paginas-url").value);
+  const salvar_catalogo = document.getElementById("chk-salvar-url-catalogo").checked;
+  const cep = document.getElementById("input-cep").value;
+
+  const btn = document.getElementById("btn-executar-url");
+  const statusEl = document.getElementById("status-url-extracao");
+
+  btn.disabled = true;
+  itensExtraidosUrl = [];
+  renderizarTabelaUrl();
+
+  const vistos = new Set();
+  let pagina = 1;
+  let totalGravados = 0;
+  const limiteLoop = maxPaginas === 0 ? 50 : maxPaginas;
+
+  try {
+    while (pagina <= limiteLoop) {
+      statusEl.textContent = `Extraindo página ${pagina}${
+        maxPaginas > 0 ? ` de ${maxPaginas}` : ""
+      } + simulando frete (CEP ${cep})...`;
+
+      const data = await apiRequest("/api/importar-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, cep, pagina, salvar_catalogo }),
+      });
+
+      if (!data.ok) throw new Error(data.erro);
+
+      const novos = data.items || [];
+      totalGravados += Number(data.gravados_catalogo || 0);
+
+      let adicionados = 0;
+      for (const it of novos) {
+        const chave = it.sku || it.link || `${it.descricao}-${it.ean}`;
+        if (!vistos.has(chave)) {
+          vistos.add(chave);
+          itensExtraidosUrl.push(it);
+          adicionados++;
+        }
+      }
+
+      renderizarTabelaUrl();
+
+      if (!data.tem_mais || adicionados === 0) {
+        break;
+      }
+
+      pagina++;
+    }
+
+    const resumo = `${itensExtraidosUrl.length} produtos extraídos${
+      salvar_catalogo ? ` (${totalGravados} gravados no catálogo)` : ""
+    }.`;
+    statusEl.textContent = resumo;
+    setStatus(`Extração por URL concluída: ${resumo}`);
+
+    if (salvar_catalogo && totalGravados > 0) {
+      await carregarCatalogo();
+    }
+  } catch (err) {
+    statusEl.textContent = `Erro: ${err.message}`;
+    setStatus(`Erro na extração por URL: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("btn-baixar-csv-url").addEventListener("click", () => {
+  if (itensExtraidosUrl.length === 0) return;
+
+  const formatNumBr = (val) =>
+    val !== null && val !== undefined ? Number(val).toFixed(2).replace(".", ",") : "";
+
+  const cabecalho = [
+    "SKU",
+    "EAN",
+    "Descricao",
+    "Marca",
+    "PrecoVista",
+    "PrecoParcelado",
+    "Parcelamento",
+    "Frete",
+    "PrazoFrete",
+    "Transportadora",
+    "Estoque",
+    "Link",
+  ];
+
+  const linhas = [cabecalho.join(";")];
+
+  for (const it of itensExtraidosUrl) {
+    const eanExcel = it.ean ? `="${it.ean}"` : "";
+    const cols = [
+      it.sku || "",
+      eanExcel,
+      `"${String(it.descricao || "").replace(/"/g, '""')}"`,
+      `"${String(it.marca || "").replace(/"/g, '""')}"`,
+      formatNumBr(it.preco_avista),
+      formatNumBr(it.preco_parcelado),
+      `"${String(it.parcelas_texto || "").replace(/"/g, '""')}"`,
+      formatNumBr(it.frete_valor),
+      `"${String(it.frete_prazo || "").replace(/"/g, '""')}"`,
+      `"${String(it.frete_transportadora || "").replace(/"/g, '""')}"`,
+      it.em_estoque ? "Disponivel" : "Indisponivel",
+      it.link || "",
+    ];
+    linhas.push(cols.join(";"));
+  }
+
+  const blob = new Blob(["\uFEFF" + linhas.join("\n")], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const urlDownload = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = urlDownload;
+  a.download = `extracao_url_${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(urlDownload);
+});
+
+// ============================================================================
+// ATUALIZAÇÃO EM LOTE E IMPORTAÇÃO MANUAL DE EANs
+// ============================================================================
+
 document.getElementById("btn-reprocessar-tudo").addEventListener("click", async () => {
   const total = estadoCatalogo.produtos.length;
   if (!total) return;
@@ -372,7 +570,6 @@ document.getElementById("btn-reprocessar-tudo").addEventListener("click", async 
   btn.disabled = false;
 });
 
-// Importação de lote colado
 document.getElementById("btn-abrir-lote").addEventListener("click", () => {
   document.getElementById("modal-lote").classList.remove("hidden");
 });
@@ -405,7 +602,10 @@ document.getElementById("btn-executar-lote").addEventListener("click", async () 
   btn.disabled = false;
 });
 
-// Gestão de Sessões B2B
+// ============================================================================
+// GESTÃO DE SESSÕES B2B
+// ============================================================================
+
 document.getElementById("btn-abrir-b2b").addEventListener("click", async () => {
   document.getElementById("modal-b2b").classList.remove("hidden");
   try {
@@ -462,7 +662,10 @@ document.getElementById("form-sessao-b2b").addEventListener("submit", async (e) 
   }
 });
 
-// Fechamento de modais e filtros
+// ============================================================================
+// FECHAMENTO DE MODAIS E FILTROS
+// ============================================================================
+
 document.querySelectorAll("[data-close]").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.getElementById(btn.dataset.close).classList.add("hidden");
