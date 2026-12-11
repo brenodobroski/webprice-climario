@@ -7,6 +7,13 @@ const estado = {
   executando: false,
   cancelarExecucao: false,
   itensBanco: [],
+  filtros: {
+    marca: "",
+    estoque: "todos",
+    bancoEmpresa: "",
+    bancoMarca: "",
+    roboConfig: "climario",
+  },
 };
 
 const BRL = new Intl.NumberFormat("pt-BR", {
@@ -35,7 +42,7 @@ function formatarFrete(valor) {
 }
 
 function formatarData(iso) {
-  if (!iso) return "Nunca executado";
+  if (!iso) return "Nunca";
   const d = new Date(iso);
   return `${d.toLocaleDateString("pt-BR", {
     day: "2-digit",
@@ -73,12 +80,183 @@ async function apiFetch(url, options = {}) {
 }
 
 // ============================================================================
+// COMPONENTE DE DROPDOWN CUSTOMIZADO (<DIV>)
+// ============================================================================
+
+const dropdownRegistry = new Map();
+
+function fecharTodosDropdowns(excetoId = null) {
+  dropdownRegistry.forEach((inst, id) => {
+    if (id !== excetoId) {
+      inst.root.classList.remove("open");
+      inst.menu.classList.add("hidden");
+    }
+  });
+}
+
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".ui-dropdown")) {
+    fecharTodosDropdowns();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    fecharTodosDropdowns();
+  }
+});
+
+function initDropdown(id, onChange) {
+  const root = document.getElementById(id);
+  const trigger = root.querySelector(".ui-dd-trigger");
+  const labelEl = root.querySelector(".ui-dd-label");
+  const menu = root.querySelector(".ui-dd-menu");
+
+  const inst = {
+    root,
+    trigger,
+    labelEl,
+    menu,
+    value: "",
+    options: [],
+    onChange,
+  };
+
+  trigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (estado.executando && id === "dd-empresa-ativa") return;
+    const aberto = root.classList.contains("open");
+    fecharTodosDropdowns(aberto ? null : id);
+    root.classList.toggle("open", !aberto);
+    menu.classList.toggle("hidden", aberto);
+  });
+
+  dropdownRegistry.set(id, inst);
+  return inst;
+}
+
+function setDropdownOptions(id, options, selectedValue) {
+  const inst = dropdownRegistry.get(id);
+  if (!inst) return;
+
+  inst.options = options;
+  const existe = options.some((o) => String(o.value) === String(selectedValue));
+  inst.value = existe
+    ? String(selectedValue)
+    : options[0]
+      ? String(options[0].value)
+      : "";
+
+  const atual = options.find((o) => String(o.value) === inst.value);
+  inst.labelEl.textContent = atual ? atual.label : "Selecione";
+
+  inst.menu.innerHTML = options
+    .map((opt) => {
+      const sel = String(opt.value) === inst.value;
+      return `
+        <button type="button" class="ui-dd-option ${sel ? "selected" : ""}" data-val="${escaparHtml(
+        opt.value
+      )}">
+          <span>${escaparHtml(opt.label)}</span>
+          <span class="ui-dd-meta">
+            ${opt.meta ? `<span>${escaparHtml(opt.meta)}</span>` : ""}
+            ${sel ? `<i class="fas fa-check"></i>` : ""}
+          </span>
+        </button>
+      `;
+    })
+    .join("");
+
+  inst.menu.querySelectorAll(".ui-dd-option").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const val = btn.getAttribute("data-val");
+      setDropdownValue(id, val, true);
+      fecharTodosDropdowns();
+    });
+  });
+}
+
+function setDropdownValue(id, value, dispararEvento = false) {
+  const inst = dropdownRegistry.get(id);
+  if (!inst) return;
+
+  inst.value = String(value);
+  const atual = inst.options.find((o) => String(o.value) === inst.value);
+  if (atual) {
+    inst.labelEl.textContent = atual.label;
+  }
+
+  inst.menu.querySelectorAll(".ui-dd-option").forEach((btn) => {
+    const sel = btn.getAttribute("data-val") === inst.value;
+    btn.classList.toggle("selected", sel);
+    const metaEl = btn.querySelector(".ui-dd-meta");
+    const opt = inst.options.find((o) => String(o.value) === btn.getAttribute("data-val"));
+    if (metaEl && opt) {
+      metaEl.innerHTML = `${opt.meta ? `<span>${escaparHtml(opt.meta)}</span>` : ""}${
+        sel ? `<i class="fas fa-check"></i>` : ""
+      }`;
+    }
+  });
+
+  if (dispararEvento && typeof inst.onChange === "function") {
+    inst.onChange(inst.value);
+  }
+}
+
+// Inicializa todos os dropdowns customizados
+initDropdown("dd-empresa-ativa", async (novaEmpresa) => {
+  if (estado.executando) return;
+  estado.empresaAtiva = novaEmpresa;
+  const primeiraCat = estado.extratores.find((x) => x.empresa === novaEmpresa);
+  renderizarAbasCategorias();
+  if (primeiraCat) {
+    await selecionarExtrator(primeiraCat.id);
+  }
+});
+
+initDropdown("dd-filtro-marca", (val) => {
+  estado.filtros.marca = val;
+  renderizarTabelaItens();
+});
+
+initDropdown("dd-filtro-estoque", (val) => {
+  estado.filtros.estoque = val;
+  renderizarTabelaItens();
+});
+
+setDropdownOptions(
+  "dd-filtro-estoque",
+  [
+    { value: "todos", label: "Todos os status" },
+    { value: "disponivel", label: "Em estoque" },
+    { value: "indisponivel", label: "Indisponível" },
+  ],
+  "todos"
+);
+
+initDropdown("dd-banco-empresa", (val) => {
+  estado.filtros.bancoEmpresa = val;
+  renderizarTabelaBanco();
+});
+
+initDropdown("dd-banco-marca", (val) => {
+  estado.filtros.bancoMarca = val;
+  renderizarTabelaBanco();
+});
+
+initDropdown("dd-ext-robo", (val) => {
+  estado.filtros.roboConfig = val;
+  atualizarAjudaRobo();
+});
+
+// ============================================================================
 // SIDEBAR & NAVEGAÇÃO ENTRE MENUS
 // ============================================================================
 
 function ocultarTooltipSidebar() {
   const tip = document.getElementById("sidebar-tooltip");
-  if (tip) tip.classList.add('hidden');
+  if (tip) tip.classList.add("hidden");
 }
 
 document.getElementById("btn-expandir-sidebar").addEventListener("click", () => {
@@ -122,15 +300,15 @@ document.querySelectorAll("[data-tip]").forEach((el) => {
 const METADADOS_MENUS = {
   extratores: {
     titulo: "Extratores de Catálogo",
-    subtitulo: "Selecione a empresa e a categoria, execute o robô e atualize o banco de dados.",
+    subtitulo: "Escolha a empresa, selecione a categoria e clique em Play para atualizar os preços.",
   },
   base: {
     titulo: "Base Salva no Banco",
-    subtitulo: "Histórico consolidado dos produtos extraídos e gravados por empresa e categoria.",
+    subtitulo: "Dados consolidados e sincronizados automaticamente pelas execuções.",
   },
   configuracoes: {
     titulo: "Configurações de Extratores",
-    subtitulo: "Cadastre empresas, categorias, URLs de coleta e vincule o robô correspondente.",
+    subtitulo: "Gerencie empresas, categorias, URLs e robôs extratores.",
   },
 };
 
@@ -143,10 +321,9 @@ function mudarMenu(menu) {
     btn.classList.toggle("active", btn.dataset.menu === menu);
   });
 
-  document.getElementById("header-controles-extrator").classList.toggle(
-    "hidden",
-    menu !== "extratores"
-  );
+  document
+    .getElementById("header-controles-extrator")
+    .classList.toggle("hidden", menu !== "extratores");
 
   const meta = METADADOS_MENUS[menu];
   if (meta) {
@@ -173,7 +350,7 @@ document.getElementById("btn-atalho-config").addEventListener("click", () => {
 });
 
 // ============================================================================
-// CARREGAMENTO INICIAL DE EXTRATORES E ROBÔS
+// CARREGAMENTO DE EXTRATORES & SELETOR EMPRESA / CATEGORIA
 // ============================================================================
 
 async function carregarExtratores(selecionarId = null) {
@@ -188,7 +365,7 @@ async function carregarExtratores(selecionarId = null) {
       estado.empresaAtiva = "";
       estado.extratorAtivoId = null;
       renderizarSeletoresExtrator();
-      setStatus("Nenhum extrator cadastrado. Vá em Configurações para criar o primeiro.");
+      setStatus("Nenhum extrator cadastrado. Crie um em Configurações.");
       return;
     }
 
@@ -212,13 +389,11 @@ function obterEmpresasUnicas() {
 }
 
 function renderizarSeletoresExtrator() {
-  const selectEmp = document.getElementById("select-empresa-ativa");
-  const barraCats = document.getElementById("barra-categorias");
   const empresas = obterEmpresasUnicas();
 
   if (empresas.length === 0) {
-    selectEmp.innerHTML = `<option value="">Nenhuma empresa</option>`;
-    barraCats.innerHTML = "";
+    setDropdownOptions("dd-empresa-ativa", [{ value: "", label: "Nenhuma empresa" }], "");
+    document.getElementById("barra-categorias").innerHTML = "";
     document.getElementById("btn-play").disabled = true;
     return;
   }
@@ -227,15 +402,17 @@ function renderizarSeletoresExtrator() {
     estado.empresaAtiva = empresas[0];
   }
 
-  selectEmp.innerHTML = empresas
-    .map(
-      (emp) =>
-        `<option value="${escaparHtml(emp)}" ${
-          emp === estado.empresaAtiva ? "selected" : ""
-        }>${escaparHtml(emp)}</option>`
-    )
-    .join("");
+  const opcoesEmpresa = empresas.map((emp) => {
+    const qtdCats = estado.extratores.filter((e) => e.empresa === emp).length;
+    return { value: emp, label: emp, meta: `${qtdCats} cat.` };
+  });
 
+  setDropdownOptions("dd-empresa-ativa", opcoesEmpresa, estado.empresaAtiva);
+  renderizarAbasCategorias();
+}
+
+function renderizarAbasCategorias() {
+  const barraCats = document.getElementById("barra-categorias");
   const catsDaEmpresa = estado.extratores.filter(
     (e) => e.empresa === estado.empresaAtiva
   );
@@ -264,51 +441,34 @@ function renderizarSeletoresExtrator() {
   });
 }
 
-document.getElementById("select-empresa-ativa").addEventListener("change", async (e) => {
-  if (estado.executando) return;
-  estado.empresaAtiva = e.target.value;
-  const primeiraCat = estado.extratores.find(
-    (x) => x.empresa === estado.empresaAtiva
-  );
-  renderizarSeletoresExtrator();
-  if (primeiraCat) {
-    await selecionarExtrator(primeiraCat.id);
-  }
-});
-
 async function selecionarExtrator(id) {
   const ext = estado.extratores.find((e) => e.id === id);
   if (!ext) return;
 
   estado.extratorAtivoId = ext.id;
   estado.empresaAtiva = ext.empresa;
+  estado.filtros.marca = "";
   renderizarSeletoresExtrator();
 
-  document.getElementById("badge-robo-ativo").textContent = `robô: ${ext.robo}`;
-  const linkEl = document.getElementById("link-url-ativa");
-  linkEl.textContent = ext.url;
-  linkEl.href = ext.url;
-
   document.getElementById("btn-play").disabled = false;
-  document.getElementById("btn-atualizar-banco").disabled = true;
 
-  setStatus(`Carregando dados salvos de ${ext.empresa} — ${ext.categoria}...`);
+  setStatus(`Carregando ${ext.empresa} — ${ext.categoria}...`);
   try {
     const data = await apiFetch(`/api/salvar-extracao?extrator_id=${ext.id}`);
     estado.itensAtuais = data.items || [];
-    atualizarSelectMarcas(estado.itensAtuais, "filtro-marca");
+    atualizarDropdownMarcas(estado.itensAtuais, "dd-filtro-marca", "");
     renderizarTabelaItens();
 
     if (estado.itensAtuais.length > 0) {
       setStatus(
-        `${estado.itensAtuais.length} itens carregados do banco (salvo em ${formatarData(
+        `${estado.itensAtuais.length} itens salvos (última verificação: ${formatarData(
           ext.ultimo_run_em
-        )}). Clique em Play para atualizar da URL.`
+        )}).`
       );
     } else {
-      setStatus(`Pronto. Clique em Play para extrair os itens de ${ext.categoria}.`);
+      setStatus(`Pronto. Clique em Play para extrair ${ext.categoria}.`);
     }
-  } catch (err) {
+  } catch {
     estado.itensAtuais = [];
     renderizarTabelaItens();
     setStatus(`Pronto para executar Play.`);
@@ -316,7 +476,7 @@ async function selecionarExtrator(id) {
 }
 
 // ============================================================================
-// EXECUÇÃO DO ROBÔ (PLAY / PARAR)
+// PLAY: EXTRAI E SINCRONIZA NO BANCO APENAS O QUE MUDOU
 // ============================================================================
 
 document.getElementById("btn-play").addEventListener("click", async () => {
@@ -331,25 +491,25 @@ document.getElementById("btn-play").addEventListener("click", async () => {
 
   document.getElementById("btn-play").classList.add("hidden");
   document.getElementById("btn-parar").classList.remove("hidden");
-  document.getElementById("btn-atualizar-banco").disabled = true;
   document.getElementById("btn-baixar-csv").disabled = true;
 
-  atualizarSelectMarcas([], "filtro-marca");
+  atualizarDropdownMarcas([], "dd-filtro-marca", "");
   renderizarTabelaItens();
 
   const vistos = new Set();
   let pagina = 1;
   const maxPaginas = 60;
+  let coletaCompleta = false;
 
   try {
     while (pagina <= maxPaginas) {
       if (estado.cancelarExecucao) {
-        setStatus(`Extração interrompida (${estado.itensAtuais.length} itens coletados).`);
+        setStatus(`Coleta interrompida (${estado.itensAtuais.length} itens lidos).`);
         break;
       }
 
       setStatus(
-        `Extraindo página ${pagina} com robô [${ext.robo}] — ${estado.itensAtuais.length} itens coletados...`
+        `Extraindo página ${pagina} — ${estado.itensAtuais.length} itens coletados...`
       );
 
       const res = await apiFetch("/api/rodar-extrator", {
@@ -375,28 +535,57 @@ document.getElementById("btn-play").addEventListener("click", async () => {
         }
       }
 
-      atualizarSelectMarcas(estado.itensAtuais, "filtro-marca");
+      atualizarDropdownMarcas(
+        estado.itensAtuais,
+        "dd-filtro-marca",
+        estado.filtros.marca
+      );
       renderizarTabelaItens();
 
       if (!res.tem_mais || adicionados === 0) {
-        setStatus(
-          `Concluído: ${estado.itensAtuais.length} itens extraídos. Clique em "Atualizar Banco" para gravar ou baixe o CSV.`
-        );
+        coletaCompleta = true;
         break;
       }
 
       pagina++;
     }
+
+    // Sincroniza no banco APENAS itens novos ou com valores alterados
+    if (estado.itensAtuais.length > 0) {
+      setStatus(
+        `Comparando ${estado.itensAtuais.length} itens com o banco para atualizar apenas diferenças...`
+      );
+
+      const syncRes = await apiFetch("/api/salvar-extracao", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          extrator_id: ext.id,
+          empresa: ext.empresa,
+          categoria: ext.categoria,
+          cep,
+          completo: coletaCompleta && !estado.cancelarExecucao,
+          items: estado.itensAtuais,
+        }),
+      });
+
+      ext.total_itens = syncRes.total_atual;
+      ext.ultimo_run_em = syncRes.atualizado_em;
+      renderizarAbasCategorias();
+      renderizarConfiguracoes();
+
+      setStatus(
+        `Concluído: ${syncRes.total_atual} itens • ${syncRes.atualizados} atualizados, ${syncRes.inseridos} novos, ${syncRes.inalterados} sem alteração.`
+      );
+    }
   } catch (err) {
-    setStatus(`Erro na extração: ${err.message}`);
+    setStatus(`Erro na execução: ${err.message}`);
   } finally {
     estado.executando = false;
     document.getElementById("btn-play").classList.remove("hidden");
     document.getElementById("btn-parar").classList.add("hidden");
-
-    const temItens = estado.itensAtuais.length > 0;
-    document.getElementById("btn-atualizar-banco").disabled = !temItens;
-    document.getElementById("btn-baixar-csv").disabled = !temItens;
+    document.getElementById("btn-baixar-csv").disabled =
+      estado.itensAtuais.length === 0;
   }
 });
 
@@ -405,50 +594,7 @@ document.getElementById("btn-parar").addEventListener("click", () => {
 });
 
 // ============================================================================
-// ATUALIZAR BANCO DE DADOS
-// ============================================================================
-
-document.getElementById("btn-atualizar-banco").addEventListener("click", async () => {
-  const ext = estado.extratores.find((e) => e.id === estado.extratorAtivoId);
-  if (!ext || estado.itensAtuais.length === 0) return;
-
-  const btn = document.getElementById("btn-atualizar-banco");
-  const cep = document.getElementById("input-cep").value;
-
-  btn.disabled = true;
-  setStatus(`Gravando ${estado.itensAtuais.length} itens no banco...`);
-
-  try {
-    const res = await apiFetch("/api/salvar-extracao", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        extrator_id: ext.id,
-        empresa: ext.empresa,
-        categoria: ext.categoria,
-        url: ext.url,
-        robo: ext.robo,
-        cep,
-        items: estado.itensAtuais,
-      }),
-    });
-
-    ext.total_itens = res.total_salvo;
-    ext.ultimo_run_em = res.atualizado_em;
-    renderizarSeletoresExtrator();
-    renderizarConfiguracoes();
-
-    setStatus(
-      `Banco atualizado com sucesso: ${res.total_salvo} itens salvos em ${ext.empresa} (${ext.categoria}).`
-    );
-  } catch (err) {
-    btn.disabled = false;
-    setStatus(`Erro ao gravar no banco: ${err.message}`);
-  }
-});
-
-// ============================================================================
-// EXPORTAR CSV
+// DOWNLOAD CSV
 // ============================================================================
 
 function gerarDownloadCsv(items, nomeArquivo) {
@@ -526,17 +672,17 @@ document.getElementById("btn-baixar-csv").addEventListener("click", () => {
   const slug = `${ext.empresa}_${ext.categoria}`
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "_");
-  gerarDownloadCsv(itensComMeta, `${slug}_${new Date().toISOString().slice(0, 10)}.csv`);
+  gerarDownloadCsv(
+    itensComMeta,
+    `${slug}_${new Date().toISOString().slice(0, 10)}.csv`
+  );
 });
 
 // ============================================================================
-// FILTROS & TABELA DE RESULTADOS (EXTRATORES)
+// FILTROS & TABELA (EXTRATORES)
 // ============================================================================
 
-function atualizarSelectMarcas(items, selectId) {
-  const select = document.getElementById(selectId);
-  const valorAtual = select.value;
-
+function atualizarDropdownMarcas(items, dropdownId, valorSelecionado) {
   const contagem = new Map();
   for (const it of items) {
     const marca = String(it.marca || "").trim();
@@ -545,31 +691,30 @@ function atualizarSelectMarcas(items, selectId) {
     }
   }
 
-  const marcasOrdenadas = Array.from(contagem.entries()).sort((a, b) =>
+  const ordenadas = Array.from(contagem.entries()).sort((a, b) =>
     a[0].localeCompare(b[0], "pt-BR")
   );
 
-  select.innerHTML =
-    `<option value="">Todas as marcas (${items.length})</option>` +
-    marcasOrdenadas
-      .map(
-        ([marca, qtd]) =>
-          `<option value="${escaparHtml(marca)}">${escaparHtml(marca)} (${qtd})</option>`
-      )
-      .join("");
+  const opcoes = [
+    { value: "", label: "Todas as marcas", meta: String(items.length) },
+    ...ordenadas.map(([marca, qtd]) => ({
+      value: marca,
+      label: marca,
+      meta: String(qtd),
+    })),
+  ];
 
-  if (marcasOrdenadas.some(([m]) => m === valorAtual)) {
-    select.value = valorAtual;
-  }
+  setDropdownOptions(dropdownId, opcoes, valorSelecionado);
 }
 
 function renderizarTabelaItens() {
   const tbody = document.getElementById("tabela-itens");
-  document.getElementById("btn-baixar-csv").disabled = estado.itensAtuais.length === 0;
+  document.getElementById("btn-baixar-csv").disabled =
+    estado.itensAtuais.length === 0;
 
   const termo = document.getElementById("filtro-busca").value.trim().toLowerCase();
-  const marcaFiltro = document.getElementById("filtro-marca").value;
-  const estoqueFiltro = document.getElementById("filtro-estoque").value;
+  const marcaFiltro = estado.filtros.marca;
+  const estoqueFiltro = estado.filtros.estoque;
 
   const filtrados = estado.itensAtuais.filter((it) => {
     if (marcaFiltro && String(it.marca || "").trim() !== marcaFiltro) return false;
@@ -593,7 +738,7 @@ function renderizarTabelaItens() {
         <td colspan="9" class="empty-row">
           ${
             estado.itensAtuais.length === 0
-              ? 'Nenhum item carregado. Clique em <strong>Play</strong> para iniciar a extração.'
+              ? 'Nenhum item carregado. Clique em <strong>Play</strong> para extrair.'
               : "Nenhum produto encontrado para o filtro aplicado."
           }
         </td>
@@ -649,8 +794,6 @@ function renderizarTabelaItens() {
 }
 
 document.getElementById("filtro-busca").addEventListener("input", renderizarTabelaItens);
-document.getElementById("filtro-marca").addEventListener("change", renderizarTabelaItens);
-document.getElementById("filtro-estoque").addEventListener("change", renderizarTabelaItens);
 
 // ============================================================================
 // TELA 2: BASE SALVA NO BANCO
@@ -668,13 +811,24 @@ async function carregarBaseSalva() {
       new Set(estado.itensBanco.map((i) => i.empresa).filter(Boolean))
     ).sort((a, b) => a.localeCompare(b, "pt-BR"));
 
-    document.getElementById("banco-empresa").innerHTML =
-      `<option value="">Todas as empresas</option>` +
-      empresas
-        .map((emp) => `<option value="${escaparHtml(emp)}">${escaparHtml(emp)}</option>`)
-        .join("");
+    setDropdownOptions(
+      "dd-banco-empresa",
+      [
+        { value: "", label: "Todas as empresas", meta: String(estado.itensBanco.length) },
+        ...empresas.map((emp) => ({
+          value: emp,
+          label: emp,
+          meta: String(estado.itensBanco.filter((x) => x.empresa === emp).length),
+        })),
+      ],
+      estado.filtros.bancoEmpresa
+    );
 
-    atualizarSelectMarcas(estado.itensBanco, "banco-marca");
+    atualizarDropdownMarcas(
+      estado.itensBanco,
+      "dd-banco-marca",
+      estado.filtros.bancoMarca
+    );
     renderizarTabelaBanco();
   } catch (err) {
     tbody.innerHTML = `<tr><td colspan="10" class="empty-row">${escaparHtml(
@@ -686,8 +840,8 @@ async function carregarBaseSalva() {
 function renderizarTabelaBanco() {
   const tbody = document.getElementById("tabela-banco");
   const busca = document.getElementById("banco-busca").value.trim().toLowerCase();
-  const empFiltro = document.getElementById("banco-empresa").value;
-  const marcaFiltro = document.getElementById("banco-marca").value;
+  const empFiltro = estado.filtros.bancoEmpresa;
+  const marcaFiltro = estado.filtros.bancoMarca;
 
   const filtrados = estado.itensBanco.filter((it) => {
     if (empFiltro && it.empresa !== empFiltro) return false;
@@ -733,8 +887,6 @@ function renderizarTabelaBanco() {
 }
 
 document.getElementById("banco-busca").addEventListener("input", renderizarTabelaBanco);
-document.getElementById("banco-empresa").addEventListener("change", renderizarTabelaBanco);
-document.getElementById("banco-marca").addEventListener("change", renderizarTabelaBanco);
 document.getElementById("btn-recarregar-banco").addEventListener("click", carregarBaseSalva);
 document.getElementById("btn-csv-banco").addEventListener("click", () => {
   gerarDownloadCsv(
@@ -744,21 +896,24 @@ document.getElementById("btn-csv-banco").addEventListener("click", () => {
 });
 
 // ============================================================================
-// TELA 3: CONFIGURAÇÕES (CRIAR, EDITAR E EXCLUIR EXTRATORES)
+// TELA 3: CONFIGURAÇÕES
 // ============================================================================
 
 function renderizarConfiguracoes() {
-  // 1. Preenche select de robôs e lista informativa
-  const selectRobo = document.getElementById("ext-robo");
-  const valorAtualRobo = selectRobo.value;
+  const opcoesRobo = estado.robos.map((r) => ({
+    value: r.id,
+    label: r.nome,
+    meta: `${r.id}.ts`,
+  }));
 
-  selectRobo.innerHTML = estado.robos
-    .map((r) => `<option value="${escaparHtml(r.id)}">${escaparHtml(r.nome)}</option>`)
-    .join("");
-
-  if (estado.robos.some((r) => r.id === valorAtualRobo)) {
-    selectRobo.value = valorAtualRobo;
+  if (
+    estado.robos.length > 0 &&
+    !estado.robos.some((r) => r.id === estado.filtros.roboConfig)
+  ) {
+    estado.filtros.roboConfig = estado.robos[0].id;
   }
+
+  setDropdownOptions("dd-ext-robo", opcoesRobo, estado.filtros.roboConfig);
   atualizarAjudaRobo();
 
   document.getElementById("lista-robos-sistema").innerHTML = estado.robos
@@ -775,7 +930,6 @@ function renderizarConfiguracoes() {
     )
     .join("");
 
-  // 2. Datalist e chips rápidos de empresas existentes
   const empresas = obterEmpresasUnicas();
   document.getElementById("datalist-empresas").innerHTML = empresas
     .map((emp) => `<option value="${escaparHtml(emp)}"></option>`)
@@ -798,14 +952,13 @@ function renderizarConfiguracoes() {
     });
   });
 
-  // 3. Lista de extratores agrupados por Empresa
   document.getElementById(
     "config-total-badge"
   ).textContent = `${estado.extratores.length} cadastrados`;
 
   const container = document.getElementById("lista-config-extratores");
   if (estado.extratores.length === 0) {
-    container.innerHTML = `<div class="empty-row">Nenhum extrator cadastrado ainda. Preencha o formulário ao lado.</div>`;
+    container.innerHTML = `<div class="empty-row">Nenhum extrator cadastrado ainda.</div>`;
     return;
   }
 
@@ -882,7 +1035,8 @@ function renderizarConfiguracoes() {
       document.getElementById("ext-empresa").value = ext.empresa;
       document.getElementById("ext-categoria").value = ext.categoria;
       document.getElementById("ext-url").value = ext.url;
-      document.getElementById("ext-robo").value = ext.robo;
+      estado.filtros.roboConfig = ext.robo;
+      setDropdownValue("dd-ext-robo", ext.robo, false);
       atualizarAjudaRobo();
       document.getElementById("ext-empresa").focus();
     });
@@ -909,12 +1063,9 @@ function renderizarConfiguracoes() {
 }
 
 function atualizarAjudaRobo() {
-  const id = document.getElementById("ext-robo").value;
-  const robo = estado.robos.find((r) => r.id === id);
+  const robo = estado.robos.find((r) => r.id === estado.filtros.roboConfig);
   document.getElementById("ext-robo-desc").textContent = robo ? robo.descricao : "";
 }
-
-document.getElementById("ext-robo").addEventListener("change", atualizarAjudaRobo);
 
 function resetarFormularioExtrator() {
   document.getElementById("form-config-titulo").textContent = "Novo Extrator";
@@ -923,7 +1074,9 @@ function resetarFormularioExtrator() {
   document.getElementById("ext-empresa").value = "";
   document.getElementById("ext-categoria").value = "";
   document.getElementById("ext-url").value = "";
-  document.getElementById("ext-robo").value = estado.robos[0]?.id || "climario";
+  const roboPadrao = estado.robos[0]?.id || "climario";
+  estado.filtros.roboConfig = roboPadrao;
+  setDropdownValue("dd-ext-robo", roboPadrao, false);
   atualizarAjudaRobo();
 }
 
@@ -945,7 +1098,7 @@ document.getElementById("form-extrator").addEventListener("submit", async (e) =>
         empresa: document.getElementById("ext-empresa").value.trim(),
         categoria: document.getElementById("ext-categoria").value.trim(),
         url: document.getElementById("ext-url").value.trim(),
-        robo: document.getElementById("ext-robo").value,
+        robo: estado.filtros.roboConfig,
       }),
     });
 

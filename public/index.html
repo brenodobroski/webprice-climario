@@ -38,7 +38,6 @@
   <div class="app-shell">
     <!-- Barra Lateral Recolhível -->
     <aside id="sidebar" class="sidebar sidebar-collapsed">
-      <!-- Topo com Logos Climario -->
       <div class="sidebar-top">
         <button
           type="button"
@@ -114,7 +113,7 @@
         </button>
       </nav>
 
-      <!-- Rodapé Discreto -->
+      <!-- Rodapé -->
       <div class="sidebar-footer">
         <div class="footer-badge" data-tip="WebPrice • Monitoramento">
           <span class="nav-icon"><i class="fas fa-tag"></i></span>
@@ -134,7 +133,7 @@
           <div>
             <h1 id="titulo-pagina" class="page-title">Extratores de Catálogo</h1>
             <p id="subtitulo-pagina" class="page-subtitle">
-              Selecione a empresa e a categoria, execute o robô e atualize o banco de dados.
+              Escolha a empresa, selecione a categoria e clique em Play para atualizar os preços.
             </p>
           </div>
 
@@ -149,7 +148,6 @@
               type="button"
               id="btn-atalho-config"
               class="btn btn-outline"
-              title="Cadastrar nova empresa ou categoria"
             >
               <i class="fas fa-plus"></i> Nova Categoria
             </button>
@@ -160,55 +158,30 @@
              TELA 1: EXTRATORES
              ================================================================ -->
         <section id="view-extratores" class="view-section">
-          <!-- Card Seletor Empresa -> Categoria + Ações -->
-          <div class="card">
-            <div class="selector-top">
-              <div class="selector-group">
-                <label class="micro-label" for="select-empresa-ativa">EMPRESA</label>
-                <select id="select-empresa-ativa" class="select-control select-empresa"></select>
-              </div>
-
-              <div class="selector-url-box">
-                <div class="url-meta-row">
-                  <span class="micro-label">URL ALVO</span>
-                  <span id="badge-robo-ativo" class="mono-pill">robô: —</span>
-                </div>
-                <a
-                  id="link-url-ativa"
-                  href="#"
-                  target="_blank"
-                  rel="noopener"
-                  class="target-url"
-                >—</a>
-              </div>
-
-              <div class="action-buttons">
-                <button type="button" id="btn-play" class="btn btn-emerald" disabled>
-                  <i class="fas fa-play"></i> Play
+          <!-- Seletor de Empresa (Div Dropdown) -->
+          <div class="company-bar">
+            <div class="company-picker">
+              <span class="micro-label">EMPRESA</span>
+              <div class="ui-dropdown" id="dd-empresa-ativa">
+                <button type="button" class="ui-dd-trigger">
+                  <span class="ui-dd-label">Carregando...</span>
+                  <i class="fas fa-chevron-down ui-dd-arrow"></i>
                 </button>
-                <button type="button" id="btn-parar" class="btn btn-danger hidden">
-                  <i class="fas fa-stop"></i> Parar
-                </button>
-                <button type="button" id="btn-atualizar-banco" class="btn btn-primary" disabled>
-                  <i class="fas fa-cloud-upload-alt"></i> Atualizar Banco
-                </button>
-                <button type="button" id="btn-baixar-csv" class="btn btn-outline" disabled>
-                  <i class="fas fa-file-csv"></i> CSV
-                </button>
+                <div class="ui-dd-menu custom-scrollbar hidden"></div>
               </div>
             </div>
 
-            <!-- Abas de Categorias da Empresa Selecionada -->
-            <div class="category-tabs-bar" id="barra-categorias" role="tablist"></div>
-
-            <!-- Barra de Status de Execução -->
-            <div id="barra-status" class="status-bar">
-              Carregando extratores configurados...
-            </div>
+            <span id="barra-status" class="status-inline">
+              Carregando extratores...
+            </span>
           </div>
 
-          <!-- Card de Filtros + Tabela de Resultados -->
+          <!-- Card com Abas das Categorias + Barra Interna (Filtros + Play + CSV) + Tabela -->
           <div class="card">
+            <!-- Abas das Categorias da Empresa -->
+            <div class="category-tabs-bar" id="barra-categorias" role="tablist"></div>
+
+            <!-- Barra Interna da Categoria Selecionada -->
             <div class="table-toolbar">
               <div class="search-input-wrap">
                 <i class="fas fa-search"></i>
@@ -219,19 +192,61 @@
                 />
               </div>
 
-              <select id="filtro-marca" class="select-control">
-                <option value="">Todas as marcas</option>
-              </select>
+              <!-- Dropdown Customizado: Marca -->
+              <div class="ui-dropdown" id="dd-filtro-marca">
+                <button type="button" class="ui-dd-trigger">
+                  <span class="ui-dd-label">Todas as marcas</span>
+                  <i class="fas fa-chevron-down ui-dd-arrow"></i>
+                </button>
+                <div class="ui-dd-menu custom-scrollbar hidden"></div>
+              </div>
 
-              <select id="filtro-estoque" class="select-control">
-                <option value="todos">Todos os status</option>
-                <option value="disponivel">Em estoque</option>
-                <option value="indisponivel">Indisponível</option>
-              </select>
+              <!-- Dropdown Customizado: Status -->
+              <div class="ui-dropdown" id="dd-filtro-estoque">
+                <button type="button" class="ui-dd-trigger">
+                  <span class="ui-dd-label">Todos os status</span>
+                  <i class="fas fa-chevron-down ui-dd-arrow"></i>
+                </button>
+                <div class="ui-dd-menu custom-scrollbar hidden"></div>
+              </div>
+
+              <!-- Botão Simples de Play / Parar -->
+              <button
+                type="button"
+                id="btn-play"
+                class="btn-simple btn-simple-play"
+                title="Extrair e sincronizar diferenças no banco"
+                disabled
+              >
+                <i class="fas fa-play"></i>
+                <span>Play</span>
+              </button>
+
+              <button
+                type="button"
+                id="btn-parar"
+                class="btn-simple btn-simple-stop hidden"
+                title="Interromper extração"
+              >
+                <i class="fas fa-stop"></i>
+                <span>Parar</span>
+              </button>
+
+              <!-- Botão Simples de Download CSV -->
+              <button
+                type="button"
+                id="btn-baixar-csv"
+                class="btn-simple btn-simple-download"
+                title="Baixar planilha CSV"
+                disabled
+              >
+                <i class="fas fa-download"></i>
+              </button>
 
               <span id="contador-itens" class="counter-pill">0 itens</span>
             </div>
 
+            <!-- Tabela sem scroll vertical interno -->
             <div class="table-scroll custom-scrollbar">
               <table class="data-table">
                 <thead>
@@ -250,7 +265,7 @@
                 <tbody id="tabela-itens">
                   <tr>
                     <td colspan="9" class="empty-row">
-                      Selecione uma categoria e clique em <strong>Play</strong> para extrair.
+                      Clique em <strong>Play</strong> para extrair os produtos desta categoria.
                     </td>
                   </tr>
                 </tbody>
@@ -274,23 +289,44 @@
                 />
               </div>
 
-              <select id="banco-empresa" class="select-control">
-                <option value="">Todas as empresas</option>
-              </select>
+              <!-- Dropdown Customizado: Empresa (Base Salva) -->
+              <div class="ui-dropdown" id="dd-banco-empresa">
+                <button type="button" class="ui-dd-trigger">
+                  <span class="ui-dd-label">Todas as empresas</span>
+                  <i class="fas fa-chevron-down ui-dd-arrow"></i>
+                </button>
+                <div class="ui-dd-menu custom-scrollbar hidden"></div>
+              </div>
 
-              <select id="banco-marca" class="select-control">
-                <option value="">Todas as marcas</option>
-              </select>
+              <!-- Dropdown Customizado: Marca (Base Salva) -->
+              <div class="ui-dropdown" id="dd-banco-marca">
+                <button type="button" class="ui-dd-trigger">
+                  <span class="ui-dd-label">Todas as marcas</span>
+                  <i class="fas fa-chevron-down ui-dd-arrow"></i>
+                </button>
+                <div class="ui-dd-menu custom-scrollbar hidden"></div>
+              </div>
+
+              <button
+                type="button"
+                id="btn-recarregar-banco"
+                class="btn-simple"
+                title="Recarregar registros do banco"
+              >
+                <i class="fas fa-sync-alt"></i>
+              </button>
+
+              <button
+                type="button"
+                id="btn-csv-banco"
+                class="btn-simple btn-simple-download"
+                title="Exportar CSV completo"
+                disabled
+              >
+                <i class="fas fa-download"></i>
+              </button>
 
               <span id="banco-contador" class="counter-pill">0 registros</span>
-
-              <button type="button" id="btn-recarregar-banco" class="btn btn-outline">
-                <i class="fas fa-sync-alt"></i> Atualizar Lista
-              </button>
-
-              <button type="button" id="btn-csv-banco" class="btn btn-primary" disabled>
-                <i class="fas fa-file-csv"></i> Exportar CSV
-              </button>
             </div>
 
             <div class="table-scroll custom-scrollbar">
@@ -306,7 +342,7 @@
                     <th class="num w-32">À Vista</th>
                     <th class="num w-32">Parcelado</th>
                     <th class="num w-28">Frete</th>
-                    <th class="w-36">Salvo em</th>
+                    <th class="w-36">Atualizado em</th>
                   </tr>
                 </thead>
                 <tbody id="tabela-banco">
@@ -320,7 +356,7 @@
         </section>
 
         <!-- ================================================================
-             TELA 3: CONFIGURAÇÕES (CADASTRO DE EXTRATORES E ROBÔS)
+             TELA 3: CONFIGURAÇÕES
              ================================================================ -->
         <section id="view-configuracoes" class="view-section hidden">
           <div class="config-grid">
@@ -375,8 +411,14 @@
                   </div>
 
                   <div class="form-group">
-                    <label for="ext-robo">Robô Extrator *</label>
-                    <select id="ext-robo" required></select>
+                    <label>Robô Extrator *</label>
+                    <div class="ui-dropdown ui-dd-block" id="dd-ext-robo">
+                      <button type="button" class="ui-dd-trigger">
+                        <span class="ui-dd-label">Selecione o robô</span>
+                        <i class="fas fa-chevron-down ui-dd-arrow"></i>
+                      </button>
+                      <div class="ui-dd-menu custom-scrollbar hidden"></div>
+                    </div>
                     <small id="ext-robo-desc" class="field-help"></small>
                   </div>
 
@@ -386,7 +428,7 @@
                 </form>
               </div>
 
-              <!-- Card Informativo dos Robôs Registrados (.ts) -->
+              <!-- Lista de Robôs (.ts) -->
               <div class="card card-padded">
                 <div class="card-section-head">
                   <h2>Robôs Disponíveis no Sistema</h2>
@@ -395,7 +437,7 @@
               </div>
             </div>
 
-            <!-- Coluna Direita: Lista de Extratores Cadastrados por Empresa -->
+            <!-- Coluna Direita: Extratores Cadastrados (com URL e Robô visíveis aqui) -->
             <div class="card card-padded">
               <div class="card-section-head">
                 <h2>Extratores Configurados</h2>
