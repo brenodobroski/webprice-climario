@@ -3,270 +3,412 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Clima Rio — Extratores de Categorias &amp; Preços</title>
+  <title>Climario — WebPrice Extratores</title>
+  <link rel="icon" type="image/jpg" href="./img/logo-site.jpg" />
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+  />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-left">
-      <div class="brand">
-        <span class="brand-badge">CLIMA RIO</span>
-        <span class="brand-title">Extratores de Catálogo</span>
-      </div>
-
-      <nav class="main-nav" aria-label="Navegação principal">
-        <button class="nav-tab active" data-view="categorias">Categorias &amp; Extratores</button>
-        <button class="nav-tab" data-view="banco">Base Salva no Banco</button>
-      </nav>
+  <!-- Header Mobile -->
+  <header class="mobile-header">
+    <div class="mobile-brand">
+      <img
+        src="./img/LOGO_CLIMARIO_NEGATIVO.png"
+        alt="Climario"
+        class="logo-img-full"
+        onerror="this.style.display='none'"
+      />
     </div>
-
-    <div class="topbar-right">
-      <div class="cep-box">
-        <label for="input-cep">CEP Frete</label>
-        <input type="text" id="input-cep" value="21020-125" maxlength="9" />
-      </div>
-      <button id="btn-novo-extrator" class="btn btn-primary">+ Novo Extrator</button>
-    </div>
+    <button
+      type="button"
+      id="btn-mobile-menu"
+      class="mobile-menu-btn"
+      aria-label="Abrir menu"
+    >
+      <i class="fas fa-bars"></i>
+    </button>
   </header>
 
-  <main class="workspace">
-    <!-- ABA 1: CATEGORIAS & EXTRATORES -->
-    <section id="view-categorias" class="view-section">
-      <div class="split-layout">
-        <!-- Coluna Esquerda: Empresas e Categorias -->
-        <aside class="sidebar-panel">
-          <div class="panel-header">
-            <h2>Empresas &amp; Categorias</h2>
-            <span id="contador-extratores" class="muted-count">0</span>
-          </div>
-          <div id="lista-empresas" class="company-groups">
-            <div class="empty-state">Carregando extratores...</div>
-          </div>
-        </aside>
+  <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+  <div id="sidebar-tooltip" class="sidebar-tooltip hidden"></div>
 
-        <!-- Coluna Direita: Execução (Play), Filtros, CSV e Gravação no Banco -->
-        <div class="content-panel">
-          <div class="extractor-header">
-            <div class="extractor-meta">
-              <div class="breadcrumb">
-                <span id="ativo-empresa">—</span>
-                <span class="sep">/</span>
-                <strong id="ativo-categoria">Selecione uma categoria</strong>
-                <span id="ativo-robo" class="tag-mono">robô: —</span>
+  <div class="app-shell">
+    <!-- Barra Lateral Recolhível -->
+    <aside id="sidebar" class="sidebar sidebar-collapsed">
+      <!-- Topo com Logos Climario -->
+      <div class="sidebar-top">
+        <button
+          type="button"
+          id="btn-expandir-sidebar"
+          data-tip="Expandir menu"
+          class="logo-collapsed-btn"
+          title="Expandir menu"
+        >
+          <img
+            src="./img/LOGO_NEGATIVO.png"
+            alt="Climario"
+            class="logo-img-compact"
+            onerror="this.style.display='none'"
+          />
+        </button>
+
+        <div class="logo-expanded-row">
+          <img
+            src="./img/LOGO_CLIMARIO_NEGATIVO.png"
+            alt="Climario"
+            class="logo-img-full"
+            onerror="this.style.display='none'"
+          />
+          <button
+            type="button"
+            id="btn-recolher-sidebar"
+            class="sidebar-icon-btn desktop-only"
+            title="Recolher menu"
+          >
+            <i class="fas fa-chevron-left"></i>
+          </button>
+          <button
+            type="button"
+            id="btn-fechar-mobile"
+            class="sidebar-icon-btn mobile-only"
+            title="Fechar menu"
+          >
+            <i class="fas fa-times"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Menu Principal -->
+      <nav class="sidebar-nav" aria-label="Menu principal">
+        <button
+          type="button"
+          class="nav-item active"
+          data-menu="extratores"
+          data-tip="Extratores"
+        >
+          <span class="nav-icon"><i class="fas fa-bolt"></i></span>
+          <span class="nav-label">Extratores</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-item"
+          data-menu="base"
+          data-tip="Base Salva"
+        >
+          <span class="nav-icon"><i class="fas fa-database"></i></span>
+          <span class="nav-label">Base Salva</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-item"
+          data-menu="configuracoes"
+          data-tip="Configurações"
+        >
+          <span class="nav-icon"><i class="fas fa-sliders-h"></i></span>
+          <span class="nav-label">Configurações</span>
+        </button>
+      </nav>
+
+      <!-- Rodapé Discreto -->
+      <div class="sidebar-footer">
+        <div class="footer-badge" data-tip="WebPrice • Monitoramento">
+          <span class="nav-icon"><i class="fas fa-tag"></i></span>
+          <div class="nav-label footer-text">
+            <strong>WebPrice</strong>
+            <span>Catálogo &amp; Preços</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Conteúdo Principal -->
+    <main id="main-content" class="main-content sidebar-collapsed-margin">
+      <div class="page-wrapper">
+        <!-- Cabeçalho da Página -->
+        <div class="page-header">
+          <div>
+            <h1 id="titulo-pagina" class="page-title">Extratores de Catálogo</h1>
+            <p id="subtitulo-pagina" class="page-subtitle">
+              Selecione a empresa e a categoria, execute o robô e atualize o banco de dados.
+            </p>
+          </div>
+
+          <div id="header-controles-extrator" class="header-controls">
+            <div class="cep-field">
+              <i class="fas fa-truck"></i>
+              <label for="input-cep">CEP Frete:</label>
+              <input type="text" id="input-cep" value="21020-125" maxlength="9" />
+            </div>
+
+            <button
+              type="button"
+              id="btn-atalho-config"
+              class="btn btn-outline"
+              title="Cadastrar nova empresa ou categoria"
+            >
+              <i class="fas fa-plus"></i> Nova Categoria
+            </button>
+          </div>
+        </div>
+
+        <!-- ================================================================
+             TELA 1: EXTRATORES
+             ================================================================ -->
+        <section id="view-extratores" class="view-section">
+          <!-- Card Seletor Empresa -> Categoria + Ações -->
+          <div class="card">
+            <div class="selector-top">
+              <div class="selector-group">
+                <label class="micro-label" for="select-empresa-ativa">EMPRESA</label>
+                <select id="select-empresa-ativa" class="select-control select-empresa"></select>
               </div>
-              <a
-                id="ativo-url"
-                href="#"
-                target="_blank"
-                rel="noopener"
-                class="url-preview"
-              >—</a>
+
+              <div class="selector-url-box">
+                <div class="url-meta-row">
+                  <span class="micro-label">URL ALVO</span>
+                  <span id="badge-robo-ativo" class="mono-pill">robô: —</span>
+                </div>
+                <a
+                  id="link-url-ativa"
+                  href="#"
+                  target="_blank"
+                  rel="noopener"
+                  class="target-url"
+                >—</a>
+              </div>
+
+              <div class="action-buttons">
+                <button type="button" id="btn-play" class="btn btn-emerald" disabled>
+                  <i class="fas fa-play"></i> Play
+                </button>
+                <button type="button" id="btn-parar" class="btn btn-danger hidden">
+                  <i class="fas fa-stop"></i> Parar
+                </button>
+                <button type="button" id="btn-atualizar-banco" class="btn btn-primary" disabled>
+                  <i class="fas fa-cloud-upload-alt"></i> Atualizar Banco
+                </button>
+                <button type="button" id="btn-baixar-csv" class="btn btn-outline" disabled>
+                  <i class="fas fa-file-csv"></i> CSV
+                </button>
+              </div>
             </div>
 
-            <div class="extractor-actions">
-              <button id="btn-play" class="btn btn-play" disabled>
-                ▶ Play
-              </button>
-              <button id="btn-parar" class="btn btn-danger hidden">
-                ■ Parar
-              </button>
-              <button id="btn-atualizar-banco" class="btn btn-secondary" disabled>
-                ↑ Atualizar Banco
-              </button>
-              <button id="btn-baixar-csv" class="btn btn-secondary" disabled>
-                ↓ Baixar CSV
-              </button>
+            <!-- Abas de Categorias da Empresa Selecionada -->
+            <div class="category-tabs-bar" id="barra-categorias" role="tablist"></div>
+
+            <!-- Barra de Status de Execução -->
+            <div id="barra-status" class="status-bar">
+              Carregando extratores configurados...
             </div>
           </div>
 
-          <div id="barra-status" class="status-strip">
-            Selecione uma categoria à esquerda e clique em Play para extrair.
-          </div>
+          <!-- Card de Filtros + Tabela de Resultados -->
+          <div class="card">
+            <div class="table-toolbar">
+              <div class="search-input-wrap">
+                <i class="fas fa-search"></i>
+                <input
+                  type="text"
+                  id="filtro-busca"
+                  placeholder="Pesquisar por SKU, EAN ou nome do item..."
+                />
+              </div>
 
-          <!-- Barra de Pesquisa por SKU e Filtro por Marca -->
-          <div class="filter-bar">
-            <div class="search-box">
-              <input
-                type="text"
-                id="filtro-busca"
-                placeholder="Pesquisar por SKU, EAN ou nome do produto..."
-              />
+              <select id="filtro-marca" class="select-control">
+                <option value="">Todas as marcas</option>
+              </select>
+
+              <select id="filtro-estoque" class="select-control">
+                <option value="todos">Todos os status</option>
+                <option value="disponivel">Em estoque</option>
+                <option value="indisponivel">Indisponível</option>
+              </select>
+
+              <span id="contador-itens" class="counter-pill">0 itens</span>
             </div>
 
-            <select id="filtro-marca" class="select-filter">
-              <option value="">Todas as marcas</option>
-            </select>
-
-            <select id="filtro-estoque" class="select-filter">
-              <option value="todos">Todos os itens</option>
-              <option value="disponivel">Em estoque</option>
-              <option value="indisponivel">Sem estoque</option>
-            </select>
-
-            <span id="contador-itens" class="items-counter">0 itens</span>
+            <div class="table-scroll custom-scrollbar">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="w-28">SKU</th>
+                    <th class="w-36">EAN</th>
+                    <th>Produto</th>
+                    <th class="w-32">Marca</th>
+                    <th class="num w-32">À Vista</th>
+                    <th class="num w-36">Parcelado</th>
+                    <th class="num w-32">Frete</th>
+                    <th class="w-28">Prazo</th>
+                    <th class="w-28">Estoque</th>
+                  </tr>
+                </thead>
+                <tbody id="tabela-itens">
+                  <tr>
+                    <td colspan="9" class="empty-row">
+                      Selecione uma categoria e clique em <strong>Play</strong> para extrair.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
+        </section>
 
-          <!-- Tabela de Produtos Extraídos -->
-          <div class="table-container">
-            <table class="grid-table">
-              <thead>
-                <tr>
-                  <th>SKU</th>
-                  <th>EAN</th>
-                  <th>Produto</th>
-                  <th>Marca</th>
-                  <th class="num">À Vista</th>
-                  <th class="num">Parcelado</th>
-                  <th class="num">Frete</th>
-                  <th>Prazo</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody id="tabela-itens">
-                <tr>
-                  <td colspan="9" class="empty-cell">
-                    Nenhum item carregado. Clique em <strong>Play</strong> para iniciar a coleta.
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+        <!-- ================================================================
+             TELA 2: BASE SALVA
+             ================================================================ -->
+        <section id="view-base" class="view-section hidden">
+          <div class="card">
+            <div class="table-toolbar">
+              <div class="search-input-wrap">
+                <i class="fas fa-search"></i>
+                <input
+                  type="text"
+                  id="banco-busca"
+                  placeholder="Pesquisar SKU, EAN, produto ou categoria..."
+                />
+              </div>
+
+              <select id="banco-empresa" class="select-control">
+                <option value="">Todas as empresas</option>
+              </select>
+
+              <select id="banco-marca" class="select-control">
+                <option value="">Todas as marcas</option>
+              </select>
+
+              <span id="banco-contador" class="counter-pill">0 registros</span>
+
+              <button type="button" id="btn-recarregar-banco" class="btn btn-outline">
+                <i class="fas fa-sync-alt"></i> Atualizar Lista
+              </button>
+
+              <button type="button" id="btn-csv-banco" class="btn btn-primary" disabled>
+                <i class="fas fa-file-csv"></i> Exportar CSV
+              </button>
+            </div>
+
+            <div class="table-scroll custom-scrollbar">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th class="w-32">Empresa</th>
+                    <th class="w-36">Categoria</th>
+                    <th class="w-28">SKU</th>
+                    <th class="w-36">EAN</th>
+                    <th>Produto</th>
+                    <th class="w-28">Marca</th>
+                    <th class="num w-32">À Vista</th>
+                    <th class="num w-32">Parcelado</th>
+                    <th class="num w-28">Frete</th>
+                    <th class="w-36">Salvo em</th>
+                  </tr>
+                </thead>
+                <tbody id="tabela-banco">
+                  <tr>
+                    <td colspan="10" class="empty-row">Carregando base salva...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        </section>
+
+        <!-- ================================================================
+             TELA 3: CONFIGURAÇÕES (CADASTRO DE EXTRATORES E ROBÔS)
+             ================================================================ -->
+        <section id="view-configuracoes" class="view-section hidden">
+          <div class="config-grid">
+            <!-- Coluna Esquerda: Formulário Novo / Editar Extrator -->
+            <div class="space-y-4">
+              <div class="card card-padded">
+                <div class="card-section-head">
+                  <h2 id="form-config-titulo">Novo Extrator</h2>
+                  <button
+                    type="button"
+                    id="btn-cancelar-edicao"
+                    class="btn-link-muted hidden"
+                  >
+                    Cancelar edição
+                  </button>
+                </div>
+
+                <form id="form-extrator" class="stack-form">
+                  <input type="hidden" id="ext-id" />
+
+                  <div class="form-group">
+                    <label for="ext-empresa">Empresa *</label>
+                    <input
+                      type="text"
+                      id="ext-empresa"
+                      list="datalist-empresas"
+                      placeholder="Ex: Clima Rio"
+                      required
+                    />
+                    <datalist id="datalist-empresas"></datalist>
+                    <div id="chips-empresas" class="chips-row"></div>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="ext-categoria">Categoria *</label>
+                    <input
+                      type="text"
+                      id="ext-categoria"
+                      placeholder="Ex: Ar-condicionado, Multi Split, Ventilação..."
+                      required
+                    />
+                  </div>
+
+                  <div class="form-group">
+                    <label for="ext-url">URL da Categoria *</label>
+                    <input
+                      type="url"
+                      id="ext-url"
+                      placeholder="https://www.climario.com.br/ar-condicionado?order=OrderByTopSaleDESC"
+                      required
+                    />
+                  </div>
+
+                  <div class="form-group">
+                    <label for="ext-robo">Robô Extrator *</label>
+                    <select id="ext-robo" required></select>
+                    <small id="ext-robo-desc" class="field-help"></small>
+                  </div>
+
+                  <button type="submit" id="btn-salvar-extrator" class="btn btn-primary w-full">
+                    <i class="fas fa-save"></i> Salvar Extrator
+                  </button>
+                </form>
+              </div>
+
+              <!-- Card Informativo dos Robôs Registrados (.ts) -->
+              <div class="card card-padded">
+                <div class="card-section-head">
+                  <h2>Robôs Disponíveis no Sistema</h2>
+                </div>
+                <div id="lista-robos-sistema" class="robots-list"></div>
+              </div>
+            </div>
+
+            <!-- Coluna Direita: Lista de Extratores Cadastrados por Empresa -->
+            <div class="card card-padded">
+              <div class="card-section-head">
+                <h2>Extratores Configurados</h2>
+                <span id="config-total-badge" class="counter-pill">0 cadastrados</span>
+              </div>
+              <div id="lista-config-extratores" class="config-companies-list">
+                <div class="empty-row">Carregando configurações...</div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
-    </section>
-
-    <!-- ABA 2: BASE CONSOLIDADA SALVA NO BANCO -->
-    <section id="view-banco" class="view-section hidden">
-      <div class="content-panel">
-        <div class="extractor-header">
-          <div class="extractor-meta">
-            <div class="breadcrumb">
-              <strong>Base Consolidada no Banco de Dados</strong>
-            </div>
-            <span class="url-preview">
-              Registros gravados através do botão "Atualizar Banco" em cada categoria.
-            </span>
-          </div>
-
-          <div class="extractor-actions">
-            <button id="btn-recarregar-banco" class="btn btn-secondary">
-              Recarregar
-            </button>
-            <button id="btn-csv-banco" class="btn btn-secondary" disabled>
-              ↓ Exportar CSV Completo
-            </button>
-          </div>
-        </div>
-
-        <div class="filter-bar">
-          <div class="search-box">
-            <input
-              type="text"
-              id="banco-busca"
-              placeholder="Pesquisar por SKU, EAN ou nome do produto..."
-            />
-          </div>
-
-          <select id="banco-empresa" class="select-filter">
-            <option value="">Todas as empresas</option>
-          </select>
-
-          <select id="banco-marca" class="select-filter">
-            <option value="">Todas as marcas</option>
-          </select>
-
-          <span id="banco-contador" class="items-counter">0 registros</span>
-        </div>
-
-        <div class="table-container">
-          <table class="grid-table">
-            <thead>
-              <tr>
-                <th>Empresa</th>
-                <th>Categoria</th>
-                <th>SKU</th>
-                <th>EAN</th>
-                <th>Produto</th>
-                <th>Marca</th>
-                <th class="num">À Vista</th>
-                <th class="num">Parcelado</th>
-                <th class="num">Frete</th>
-                <th>Atualizado em</th>
-              </tr>
-            </thead>
-            <tbody id="tabela-banco">
-              <tr>
-                <td colspan="10" class="empty-cell">Carregando base salva...</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- Modal Criar / Editar Extrator -->
-  <div id="modal-extrator" class="modal-backdrop hidden">
-    <div class="modal-dialog">
-      <div class="modal-head">
-        <h3 id="modal-extrator-titulo">Novo Extrator de Categoria</h3>
-        <button type="button" class="btn-icon" id="btn-fechar-modal">✕</button>
-      </div>
-
-      <form id="form-extrator" class="modal-form">
-        <input type="hidden" id="ext-id" />
-
-        <div class="form-field">
-          <label for="ext-empresa">Empresa *</label>
-          <input
-            type="text"
-            id="ext-empresa"
-            list="datalist-empresas"
-            placeholder="Selecione ou digite o nome (ex: Clima Rio)"
-            required
-          />
-          <datalist id="datalist-empresas"></datalist>
-          <small class="field-hint">
-            Use o mesmo nome da empresa para agrupar várias categorias juntas.
-          </small>
-        </div>
-
-        <div class="form-field">
-          <label for="ext-categoria">Categoria *</label>
-          <input
-            type="text"
-            id="ext-categoria"
-            placeholder="Ex: Ar-condicionado"
-            required
-          />
-        </div>
-
-        <div class="form-field">
-          <label for="ext-url">URL da Categoria *</label>
-          <input
-            type="url"
-            id="ext-url"
-            placeholder="https://www.climario.com.br/ar-condicionado?order=OrderByTopSaleDESC"
-            required
-          />
-        </div>
-
-        <div class="form-field">
-          <label for="ext-robo">Robô Extrator *</label>
-          <select id="ext-robo" required></select>
-          <small id="ext-robo-desc" class="field-hint"></small>
-        </div>
-
-        <div class="modal-foot">
-          <button type="button" class="btn btn-secondary" id="btn-cancelar-modal">
-            Cancelar
-          </button>
-          <button type="submit" class="btn btn-primary" id="btn-salvar-extrator">
-            Salvar Extrator
-          </button>
-        </div>
-      </form>
-    </div>
+    </main>
   </div>
 
   <script src="/app.js"></script>
